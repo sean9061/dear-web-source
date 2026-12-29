@@ -1,0 +1,125 @@
+// Recipient: envelope (R-02) -> camera explanation (R-04) -> AR with our SLAM (R-05〜R-07), or 3D without camera (D).
+// The envelope floats until it is swiped up: the flap follows the finger and the letter comes out.
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { called } from '@shared/lettering';
+import type { MessageView } from '@shared/message';
+import { fetchMessage, type FetchResult } from '@/lib/api';
+import { loadAr, openCamera, type Camera } from '@/lib/camera';
+import { device } from '@/lib/env';
+import { track as send } from '@/lib/track';
+import Stage, { type StageHandle } from './Stage';
+import { EditButton } from './ui';
+import { WALLS, wallOf } from './walls';
+
+const loadStages = () => import('./ReceiveStages');
+const ArStage = lazy(() => loadStages().then((m) => ({ default: m.ArStage })));
+const View3DStage = lazy(() => loadStages().then((m) => ({ default: m.View3DStage })));
+
+type Step = 'envelope' | 'explain' | 'ar' | '3d';
+
+export default function Receive() {
+  const { token = '' } = useParams();
+  const [res, setRes] = useState<FetchResult | null>(null);
+  const navigate = useNavigate();
+  const own = !!useLocation().state?.own; // the sender, from the list on the top page: not a visit, and there is a way back
+  useEffect(() => {
+    if (!own) send('open', token, { inApp: device.inApp, line: device.line });
+    fetchMessage(token).then(setRes);
+  }, [token, own]);
+  return <Opening m={res?.ok ? res.message : null} failed={res && !res.ok ? res.reason : null} token={token} onLeave={own ? () => navigate(-1) : undefined} />;
+}
+
+/** Everything the recipient sees. `onLeave`: the sender is looking at it; nothing is counted, and a button leads back. */
+export function Opening({ m: message, failed = null, token: of, onLeave }: { m: MessageView | null; failed?: Extract<FetchResult, { ok: false }>['reason'] | null; token: string; onLeave?: () => void }) {
+  const token = onLeave ? '' : of;
+  const track: typeof send = (name, t, props) => { if (!onLeave) send(name, t, props); };
+  const m = message && { ...message, token };
+  const [step, setStep] = useState<Step>('envelope');
+  const [cameraNote, setCameraNote] = useState('');
+  const arStream = useRef<Camera | null>(null);
+  // the camera stream belongs to this page until an AR session takes it; stop it when leaving
+  useEffect(() => () => arStream.current?.stream.getTracks().forEach((t) => t.stop()), []);
+
+  useEffect(() => {
+    loadStages().catch(() => {});
+    loadAr().then((a) => a.preloadAlva()).catch(() => {});
+  }, []);
+
+  const got = !!message;
+  useEffect(() => { if (message) loadStages().then((s) => s.prefetch(message)).catch(() => {}); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [got]);
+
+  // swipe up anywhere on the screen: the envelope opens as far as the finger has moved; let go past a quarter, or flick, and it opens
+  const stage = useRef<StageHandle>(null);
+  const from = useRef<{ id: number; y: number; at: number } | null>(null);
+  const open = () => { from.current = null; setStep('explain'); };
+  const pulled = (e: React.PointerEvent) => Math.max(0, (from.current!.y - e.clientY) / (innerHeight * 0.42));
+  const swipe = {
+    onPointerDown: (e: React.PointerEvent) => { if (!from.current) from.current = { id: e.pointerId, y: e.clientY, at: e.timeStamp }; },
+    onPointerMove: (e: React.PointerEvent) => { if (from.current?.id === e.pointerId) stage.current?.pull(Math.min(0.8, pulled(e))); },
+    onPointerUp: (e: React.PointerEvent) => {
+      if (from.current?.id !== e.pointerId) return;
+      const k = pulled(e), quick = k > 0.08 && k / Math.max(1, e.timeStamp - from.current.at) > 0.0012;
+      if (k > 0.28 || quick) open(); else { from.current = null; stage.current?.pull(0, true); }
+    },
+    onPointerCancel: () => { from.current = null; stage.current?.pull(0, true); },
+  };
+
+  async function startCamera() {
+    try {
+      const camera = await openCamera();
+      track('camera_allow', token, { sensor: camera.useSensor });
+      track('ar_level', token, { level: 'slam' });
+      arStream.current = camera;
+      setStep('ar');
+    } catch (e) {
+      track('camera_deny', token, { error: e instanceof Error ? e.name : String(e) });
+      track('ar_level', token, { level: '3d' });
+      setCameraNote(device.inApp ? 'カメラを使えませんでした。Safari や Chrome で開くと、部屋に飾れることがあります。' : 'カメラを使えなかったので、画面の中で表示しています。');
+      setStep('3d');
+    }
+  }
+
+  const wall = m ? wallOf(m.presetId) : WALLS.plain;
+  const empty = <div className="fixed inset-0" style={{ background: wall }} />;
+  if (m && step === 'ar' && arStream.current) return <Suspense fallback={empty}><ArStage m={m} stream={arStream.current.stream} useSensor={arStream.current.useSensor} onFallback={(note) => { setCameraNote(note); setStep('3d'); }} onLeave={onLeave} /></Suspense>;
+  if (m && step === '3d') return <Suspense fallback={empty}><View3DStage m={m} note={cameraNote} onCamera={() => setStep('explain')} onLeave={onLeave} /></Suspense>;
+
+  return (
+    <main className={`fixed inset-0 flex flex-col overflow-hidden ${step === 'envelope' && m ? 'touch-none select-none' : ''}`} {...(m && step === 'envelope' ? swipe : {})}>
+      <Stage ref={stage} className="min-h-0 flex-1" wall={wall} lines={failed ? ['あれ？'] : []}
+        envelope={m ? { to: called(m.recipientName, m.lettering), from: m.senderName, open: step !== 'envelope' } : undefined} />
+      {onLeave && <EditButton label="もどる" onClick={onLeave} className="r-float absolute left-3 top-[calc(env(safe-area-inset-top)+10px)]" />}
+      <div key={step} className="r-appear mx-auto flex min-h-[248px] w-full max-w-md shrink-0 flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+24px)]">
+        {m && step === 'envelope' && <>
+          <h1 className="r-h text-center">{m.senderName ? `${m.senderName}さんから、お祝いです` : 'お祝いが届きました'}</h1>
+          <button onClick={open} aria-label="封筒を開ける" className="mx-auto mt-auto flex cursor-pointer flex-col items-center px-8 pt-3 font-bold text-primary">
+            <svg width="44" height="50" viewBox="0 0 44 50" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="r-swipe"><path d="M8 18L22 5l14 13" /><path d="M8 32l14-13 14 13" /><path d="M8 46l14-13 14 13" /></svg>
+            <span className="mt-2 text-lg">上にスワイプして開く</span>
+          </button>
+        </>}
+        {m && step === 'explain' && <>
+          <h1 className="r-h">あなたの部屋に出してみよう</h1>
+          <p className="mt-1">カメラで床か机を映します。<br />映像はどこにも送りません。</p>
+          <button className="r-btn r-main mt-auto w-full" onClick={startCamera}>カメラをつかう</button>
+          <button className="r-text mt-1 w-full" onClick={() => { track('ar_level', token, { level: '3d', chosen: true }); setStep('3d'); }}>カメラなしで見る</button>
+        </>}
+        {failed && <Unavailable reason={failed} token={token} />}
+      </div>
+    </main>
+  );
+}
+
+// ---------- R-12 and unknown links
+function Unavailable({ reason, token }: { reason: string; token: string }) {
+  const [title, text] = reason === 'expired' ? ['公開期間が過ぎました', 'お祝いを見られるのは、作ってから30日間です。']
+    : reason === 'network' ? ['通信できませんでした', '電波のよい所で開き直してください。']
+    : reason === 'not_found' ? ['メッセージが見つかりませんでした', 'リンクが途中で切れていないか確かめてください。']
+    : ['このお祝いは見られなくなりました', '送った人が削除したか、通報を受けて止めています。'];
+  return <>
+    <h1 className="r-h">{title}</h1>
+    <p className="mt-1">{text}</p>
+    {reason === 'network' ? <button className="r-btn r-main mt-6 w-full" onClick={() => location.reload()}>開き直す</button>
+      : <Link to={`/?from=${token}`} onClick={() => send('create_own_click', token, { from: 'unavailable' })} className="r-btn r-main mt-6 w-full">お祝いをつくる</Link>}
+  </>;
+}

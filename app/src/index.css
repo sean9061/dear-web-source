@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+/* The look (issue #1, rebuilt from zero on 2026-12-25). The screen is a room: a colored wall above, a pale floor below
+   that is also the page. Letters and main buttons are red and white; only the wall changes color (src/room/walls.ts).
+   Neumorphism (asked for by the owner): controls are molded out of the floor. What you can press rises, what is
+   chosen or filled in is sunk. The light comes from the top left, as it does for the 3D letters. */
+@theme {
+  --color-cream: #ebeaf2;   /* the floor; keep in step with FLOOR in walls.ts */
+  --color-ink: #272347;
+  --color-sub: #64608a;
+  --color-primary: #d62f2a;
+  --font-sans: "LINE Seed JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
+}
+
+:root {
+  --r-line: #c9c7da;
+  --hi: #ffffff;
+  --lo: #c5c3d6;
+  /* always four shadows in the same order, so rising and sinking can be animated */
+  --up: 7px 7px 15px var(--lo), -7px -7px 15px var(--hi), inset 0 0 0 transparent, inset 0 0 0 transparent;
+  --up-sm: 4px 4px 9px var(--lo), -4px -4px 9px var(--hi), inset 0 0 0 transparent, inset 0 0 0 transparent;
+  --down: 0 0 0 transparent, 0 0 0 transparent, inset 4px 4px 9px var(--lo), inset -4px -4px 9px var(--hi);
+  line-height: 1.6;
+}
+html, body, #root { height: 100%; }
+body { background: var(--color-cream); color: var(--color-ink); -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+p:not(.truncate) { text-wrap: pretty; word-break: auto-phrase; }
+.r-h { font-weight: 800; font-size: 1.625rem; line-height: 1.4; letter-spacing: -.01em; text-wrap: balance; word-break: auto-phrase; }
+
+.r-up, .r-up-sm, .r-down { background: var(--color-cream); transition: box-shadow .16s ease-out; }
+.r-up { box-shadow: var(--up); }
+.r-up-sm { box-shadow: var(--up-sm); }
+.r-down { box-shadow: var(--down); }
+
+.r-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3.5rem; padding: 0 1.5rem;
+  border-radius: 18px; font-weight: 700; font-size: 1.0625rem; white-space: nowrap; user-select: none; cursor: pointer;
+  transition: box-shadow .12s ease-out;
+}
+.r-btn:disabled { opacity: .55; pointer-events: none; }
+.r-main, .r-line { color: #fff; box-shadow: 7px 7px 15px var(--lo), -7px -7px 15px var(--hi), inset 2px 2px 4px var(--lit), inset -2px -3px 5px var(--dim); }
+.r-main { background: var(--color-primary); --lit: #ee6a62; --dim: #a81f1c; }
+.r-line { background: #06c755; --lit: #5fe392; --dim: #049a41; }
+.r-main:active, .r-line:active { box-shadow: 1px 1px 3px var(--lo), -1px -1px 3px var(--hi), inset 5px 5px 10px var(--dim), inset -3px -3px 7px var(--lit); }
+.r-plain { background: var(--color-cream); box-shadow: var(--up); }
+.r-plain:active, .r-press:active, .r-press:active .r-up-sm { box-shadow: var(--down); }
+/* a control over a picture */
+.r-float { display: grid; place-items: center; height: 2.75rem; border-radius: 999px; background: var(--color-cream); cursor: pointer; box-shadow: 3px 4px 10px rgb(39 35 71 / .28); }
+.r-text { font-weight: 700; font-size: .9375rem; min-height: 2.75rem; padding: 0 .25rem; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; text-decoration-color: var(--r-line); cursor: pointer; }
+.r-text:hover { text-decoration-color: currentColor; }
+
+/* one of several: chosen = pressed into the floor */
+.r-pick { background: var(--color-cream); box-shadow: var(--up-sm); transition: box-shadow .16s ease-out; }
+.r-pick[aria-pressed="true"], .r-pick:has(:checked) { box-shadow: var(--down); }
+.r-pick:disabled { box-shadow: none; }
+.r-pick:has(:focus-visible) { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+
+/* fields are wells in the floor. What you type will stand in the room, so the name is set large */
+.r-field, .r-name { width: 100%; background: var(--color-cream); box-shadow: var(--down); border-radius: 16px; border: 2px solid transparent; outline: none; }
+:is(.r-field, .r-name):focus { border-color: var(--color-primary); outline: none; }
+.r-field { padding: .75rem 1rem; font-size: 1.0625rem; line-height: 1.7; }
+.r-name { font-weight: 800; font-size: 2rem; line-height: 1.3; padding: .625rem 1.125rem; }
+.r-name::placeholder, .r-field::placeholder { color: #8f8bb0; }
+
+/* slider: a groove with a raised knob */
+.r-range { appearance: none; width: 100%; height: 2.75rem; background: none; cursor: pointer; touch-action: pan-y; }
+.r-range::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: var(--color-cream); box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
+.r-range::-moz-range-track { height: 14px; border-radius: 7px; background: var(--color-cream); box-shadow: inset 3px 3px 6px var(--lo), inset -3px -3px 6px var(--hi); }
+.r-range::-webkit-slider-thumb { appearance: none; width: 30px; height: 30px; margin-top: -8px; border: 9px solid var(--color-cream); border-radius: 50%; background: var(--color-primary); box-shadow: 3px 3px 7px var(--lo), -2px -2px 6px var(--hi); }
+.r-range::-moz-range-thumb { box-sizing: border-box; width: 30px; height: 30px; border: 9px solid var(--color-cream); border-radius: 50%; background: var(--color-primary); box-shadow: 3px 3px 7px var(--lo), -2px -2px 6px var(--hi); }
+
+/* the only part that scrolls. What goes on below fades out, so a cut-off row reads as "there is more" */
+.r-scroll { overflow-y: auto; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+.r-scroll > * { flex-shrink: 0; }
+.r-scroll :is(input, textarea) { scroll-margin-block: 30px; }
+
+@keyframes r-up { from { transform: translateY(100%); } }
+.r-sheet { animation: r-up .28s cubic-bezier(.2, .8, .2, 1); }
+
+/* the thing on the button that was just chosen */
+@keyframes r-hop { 0% { transform: scale(.8); } 25% { transform: scale(.94, .7); } 55% { transform: translateY(-20%) scale(1.02, 1.1); } 80% { transform: scale(1.1, .9); } }
+.r-hop { transform-origin: bottom; animation: r-hop .5s ease-out; }
+
+/* from recipient to sender (Next.tsx) */
+@keyframes r-line-up { 0% { transform: scale(0); } 35% { transform: scale(.9, 1.15) translateY(-24%); } 60% { transform: scale(1.12, .86); } 80% { transform: scale(.97, 1.04); } }
+.r-line-up { transform-origin: bottom; animation: r-line-up .6s ease-out backwards; }
+
+@keyframes r-appear { from { opacity: 0; transform: translateY(14px); } }
+.r-appear { animation: r-appear .45s .05s cubic-bezier(.2, .8, .2, 1) backwards; }
+.r-swipe path { animation: r-swipe 1.5s ease-in-out infinite; }
+.r-swipe path:nth-child(2) { animation-delay: -.15s; }
+.r-swipe path:nth-child(3) { animation-delay: -.3s; }
+@keyframes r-swipe { 0%, 100% { opacity: .2; transform: translateY(5px); } 50% { opacity: 1; transform: translateY(-3px); } }
+
+.ar-tap { transform-origin: 42% 5%; animation: ar-tap 1.6s ease-in-out infinite; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .35)); }
+@keyframes ar-tap { 0%, 12%, 88%, 100% { transform: translate(10px, 22px) rotate(-4deg); } 45%, 55% { transform: none; } }
+.ar-sweep { transform-origin: 140px 260px; animation: ar-sweep 3.2s ease-in-out infinite; }
+@keyframes ar-sweep { 0%, 100% { transform: translateX(-34px) rotate(-5deg); } 50% { transform: translateX(34px) rotate(5deg); } }
+.ar-view { animation: ar-view 3.2s ease-in-out infinite; }
+@keyframes ar-view { 0%, 100% { transform: translateX(26px); } 50% { transform: translateX(-26px); } }
+.ar-tile { animation: ar-tile 3.2s ease-in-out infinite; }
+@keyframes ar-tile { 0%, 8% { opacity: 0; } 34%, 86% { opacity: .85; } 100% { opacity: 0; } }
+.ar-arrow { animation: ar-arrow 3.2s ease-in-out infinite; }
+@keyframes ar-arrow { 0%, 45%, 100% { opacity: .35; } 65%, 85% { opacity: 1; } }
+.ar-down { transform-origin: 140px 250px; animation: ar-down 2.4s ease-in-out infinite; }
+@keyframes ar-down { 0%, 15% { transform: translateY(-16px); } 60%, 100% { transform: translateY(8px) scaleY(.9); } }
+.ar-view-down { animation: ar-view-down 2.4s ease-in-out infinite; }
+@keyframes ar-view-down { 0%, 15% { transform: translateY(84px); } 60%, 100% { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+
+/* words that things pass under (the top page): a rim of the page color keeps them readable */
+.r-over { -webkit-text-stroke: 7px var(--color-cream); paint-order: stroke fill; stroke-linejoin: round; }

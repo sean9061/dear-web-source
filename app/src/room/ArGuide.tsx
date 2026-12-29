@@ -1,0 +1,66 @@
+// What to do next in AR, drawn over the camera picture: move the phone, point it at the floor, tap the ring.
+import { AIM_Y, type ArPhase } from '@/ar/ArSession';
+
+const INK = '#272347';
+/** The user's own hand holding the phone, its screen showing the room. The screen moves against the hand, as a camera picture does. */
+function PhoneInHand({ how }: { how: 'sweep' | 'down' }) {
+  const line = { fill: '#fff', stroke: INK, strokeWidth: 3.5, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
+  return (
+    <svg viewBox="0 0 260 270" className="w-[min(72vw,300px,42svh)]" overflow="visible" aria-hidden>
+      <defs><clipPath id="ar-screen"><rect x="91" y="18" width="78" height="148" rx="11" /></clipPath></defs>
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {(how === 'sweep' ? ['M22 76L0 98l22 22', 'M238 76l22 22-22 22'] : ['M206 92l20 20 20-20M206 116l20 20 20-20']).map((d, i) => (
+          <g key={d} className="ar-arrow" style={{ animationDelay: how === 'sweep' ? `${i * -1.6}s` : undefined }}><path d={d} stroke={INK} strokeWidth="13" /><path d={d} stroke="#fff" strokeWidth="7" /></g>
+        ))}
+      </g>
+      <g className={how === 'sweep' ? 'ar-sweep' : 'ar-down'}>
+        {/* palm and wrist, behind the phone */}
+        <path {...line} d="M112 252C112 226 100 212 96 186L96 120L164 108C186 122 196 146 192 172C189 196 176 210 176 252" />
+        <rect x="98" y="226" width="92" height="40" rx="12" fill="#d62f2a" stroke={INK} strokeWidth="3.5" />
+        <rect x="85" y="12" width="90" height="160" rx="17" fill={INK} />
+        <rect x="83.500" y="52" width="3" height="20" rx="1.500" fill={INK} /><rect x="173.500" y="46" width="3" height="28" rx="1.500" fill={INK} />
+        <rect x="87.500" y="14.500" width="85" height="155" rx="14.500" fill="none" stroke="#8a86a8" strokeWidth="1.500" />
+        <g clipPath="url(#ar-screen)">
+          <g className={how === 'sweep' ? 'ar-view' : 'ar-view-down'}>
+            <rect x="20" y="-70" width="220" height="158" fill="#8fc6ee" />
+            <rect x="20" y="84" width="220" height="170" fill="#d9c3a5" />
+            <rect x="52" y="34" width="34" height="50" rx="3" fill="#6ea9d6" /><rect x="176" y="58" width="42" height="26" rx="5" fill="#f3f1fa" />
+            {[0, 1, 2, 3, 4, 5].map((c) => [0, 1, 2].map((r) => {
+              const y = [96, 114, 137][r], h = [14, 18, 23][r], x = (yy: number, u: number) => 130 + (u - 3) * (16 + (yy - 84) * 0.28);
+              const p = 1.6;
+              return <path key={`${c}${r}`} className="ar-tile" style={{ animationDelay: `${c * 0.12 + r * 0.06}s` }} fill="#fff" d={`M${x(y, c) + p} ${y}L${x(y, c + 1) - p} ${y}L${x(y + h, c + 1) - p} ${y + h}L${x(y + h, c) + p} ${y + h}Z`} />;
+            }))}
+          </g>
+          <ellipse cx="130" cy="124" rx="24" ry="12" fill="none" stroke="#fff" strokeWidth="8" /><ellipse cx="130" cy="124" rx="24" ry="12" fill="none" stroke="#d62f2a" strokeWidth="4.500" />
+        </g>
+        <rect x="118" y="23" width="24" height="7" rx="3.500" fill={INK} />
+        {/* fingertips around the left edge, thumb on the right */}
+        {[98, 116, 134, 151].map((y, i) => <rect key={y} {...line} x={77 + (i === 0 ? 1 : i === 3 ? 3 : 0)} y={y} width={[18, 19, 18, 15][i]} height="15" rx="7.500" />)}
+        <path {...line} d="M191 176C196 150 188 130 172 112C163 102 151 108 155 120C160 133 163 142 163 154C163 170 168 182 178 192" />
+        <path d="M163 116c2-3 5-3 7-1" fill="none" stroke={INK} strokeWidth="2.500" strokeLinecap="round" />
+      </g>
+    </svg>
+  );
+}
+
+/** The fingertip is at the ring, which lies at the middle of the picture. */
+function TapHere() {
+  return (
+    <div className="absolute left-1/2" style={{ top: `${AIM_Y * 100}%` }}>
+      <svg viewBox="0 0 72 90" width="76" height="95" className="ar-tap absolute -left-[32px] -top-[5px]" aria-hidden>
+        <path d="M30 4c-4.400 0-7.500 3.300-7.500 7.700V50l-4.200-5.200c-3-3.600-7.800-4-11-1.400-3 2.500-3.300 6.900-.9 10.200l15.600 22C26 81.500 31.500 84 38 84h6c12.500 0 21-8.500 21-21V47c0-4-3-7-6.700-7-1.600 0-3 .5-4.100 1.400C53.300 38.200 50.700 36 47.500 36c-1.800 0-3.400.6-4.600 1.600C41.800 35.200 39.900 34 37.500 34V11.700C37.500 7.300 34.400 4 30 4z" fill="#fff" stroke="#272347" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M37.500 36v12M47 40v9M56.500 43v7" stroke="#272347" strokeWidth="2.500" strokeLinecap="round" />
+      </svg>
+      <p className="absolute top-[104px] w-max -translate-x-1/2 rounded-full bg-primary px-5 py-1.5 text-[19px] font-extrabold text-white shadow-[inset_2px_2px_4px_#ee6a62,inset_-2px_-3px_5px_#a81f1c,0_4px_14px_rgb(0_0_0/.35)]">ここをタップ</p>
+    </div>
+  );
+}
+
+export function ArGuide({ phase }: { phase: ArPhase }) {
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      {(phase === 'searching' || phase === 'aim') && <div className="absolute inset-x-0 top-[max(76px,15%)] flex justify-center drop-shadow-[0_6px_18px_rgb(0_0_0/.35)]"><PhoneInHand how={phase === 'aim' ? 'down' : 'sweep'} /></div>}
+      {phase === 'ready' && <TapHere />}
+    </div>
+  );
+}

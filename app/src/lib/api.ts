@@ -1,0 +1,49 @@
+import type { MessageInput, MessageView } from '@shared/message';
+
+export interface PhotoUpload { blob: Blob; width: number; height: number; moderation: string }
+
+export async function createMessage(input: MessageInput, photos: PhotoUpload[]) {
+  const form = new FormData();
+  form.set('data', JSON.stringify(input));
+  photos.forEach((p, i) => {
+    form.set(`photo${i}`, p.blob, `photo${i}.jpg`);
+    form.set(`photo${i}_meta`, JSON.stringify({ width: p.width, height: p.height, moderation: p.moderation }));
+  });
+  const r = await fetch('/api/messages', { method: 'POST', body: form });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.issues?.[0]?.message || j.error || `送信に失敗しました（${r.status}）`);
+  return j as { token: string; editToken: string; expiresAt: number };
+}
+
+export type FetchResult = { ok: true; message: MessageView } | { ok: false; reason: 'not_found' | 'expired' | 'stopped' | 'deleted' | 'network' };
+export async function fetchMessage(token: string): Promise<FetchResult> {
+  try {
+    const r = await fetch(`/api/messages/${encodeURIComponent(token)}`);
+    const j = await r.json();
+    if (r.ok) return { ok: true, message: j };
+    return { ok: false, reason: j.error === 'expired' || j.error === 'stopped' || j.error === 'deleted' ? j.error : 'not_found' };
+  } catch { return { ok: false, reason: 'network' }; }
+}
+
+export async function deleteMessage(token: string, editToken: string) {
+  const r = await fetch(`/api/messages/${encodeURIComponent(token)}`, { method: 'DELETE', headers: { 'x-edit-token': editToken } });
+  if (!r.ok && r.status !== 404) throw new Error('削除できませんでした'); // 404: it is gone already
+}
+
+export async function sendReport(token: string, reason: string, detail: string) {
+  const r = await fetch('/api/reports', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, reason, detail }) });
+  if (!r.ok) throw new Error('送れませんでした');
+}
+
+// Messages this device sent, with their edit tokens (to delete them from the top page).
+const SENT = 'webar.sent';
+export interface SentItem { token: string; editToken: string; recipientName: string; /** さん, ちゃん ... (さん if missing) */ call?: string; /** heading, to tell messages without a name apart */ title?: string; presetId: string; createdAt: number }
+export function rememberSent(item: SentItem) {
+  try { localStorage.setItem(SENT, JSON.stringify([item, ...listSent()].slice(0, 50))); } catch { /* private mode */ }
+}
+export function listSent(): SentItem[] {
+  try { return JSON.parse(localStorage.getItem(SENT) || '[]'); } catch { return []; }
+}
+export function forgetSent(token: string) {
+  try { localStorage.setItem(SENT, JSON.stringify(listSent().filter((s) => s.token !== token))); } catch { /* ignore */ }
+}
