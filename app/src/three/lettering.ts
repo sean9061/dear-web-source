@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import { called, LETTER_COLORS, oldLettering, type LetterFont, type Lettering, type Part } from '@shared/lettering';
+import type { Letters } from './motion';
 import { splitLines } from './text';
 
 const PI = Math.PI;
@@ -162,18 +163,27 @@ const IDLE: Record<Exclude<Lettering['idle'], 'still'>, string> = {
   swing: 'a = 0.17 * sin(uTime * 2.6 + n * 1.3);',
   turn: 'float p = mod(uTime - n * 0.12, 4.2) / 0.9; if (p < 1.0) b = 6.28318 * p * p * (3.0 - 2.0 * p);',
 };
-function move(mat: THREE.Material, idle: Lettering['idle'], size: number, time: { value: number }) {
-  if (idle === 'still') return mat;
+/** The letters of one line on their way up from the floor: seconds since it began (long ago: they are there), how far down it is, its first letter. */
+interface Rise { since: { value: number }; down: { value: number }; first: { value: number } }
+const THERE = 1e3;
+function move<M extends THREE.Material>(mat: M, idle: Lettering['idle'], size: number, time: { value: number }, rise: Rise): M {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTime = time;
     s.uniforms.uSize = { value: size };
+    s.uniforms.uRise = rise.since; s.uniforms.uDown = rise.down; s.uniforms.uFirst = rise.first;
     s.vertexShader = s.vertexShader
-      .replace('void main() {', `attribute vec4 aLetter; uniform float uTime; uniform float uSize;
+      .replace('void main() {', `attribute vec4 aLetter; uniform float uTime; uniform float uSize; uniform float uRise; uniform float uDown; uniform float uFirst;
 mat3 letterMove(out vec3 o) {
-  float n = aLetter.w, a = 0.0, b = 0.0; o = vec3(0.0);
-  ${IDLE[idle]}
+  float n = aLetter.w, a = 0.0, b = 0.0, k = 1.0; o = vec3(0.0);
+  ${idle === 'still' ? '' : IDLE[idle]}
+  if (uRise < 100.0) { // a spring each, a little after the one before
+    float e = max(0.0, uRise - (n - uFirst) * 0.045), x = 1.0 - exp(-4.1 * e) * (cos(3.9 * e) + 1.05 * sin(3.9 * e));
+    o.y -= (uDown + aLetter.y + uSize * 1.3) * (1.0 - x);
+    a += 0.55 * sin(n * 2.4 + 0.6) * (1.0 - x);
+    k = mix(0.55, 1.0, x);
+  }
   float ca = cos(a), sa = sin(a), cb = cos(b), sb = sin(b);
-  return mat3(cb, 0.0, -sb, 0.0, 1.0, 0.0, sb, 0.0, cb) * mat3(ca, sa, 0.0, -sa, ca, 0.0, 0.0, 0.0, 1.0);
+  return k * mat3(cb, 0.0, -sb, 0.0, 1.0, 0.0, sb, 0.0, cb) * mat3(ca, sa, 0.0, -sa, ca, 0.0, 0.0, 0.0, 1.0);
 }
 void main() {`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec3 o; objectNormal = letterMove(o) * objectNormal; }')
@@ -281,10 +291,14 @@ export function buildWords(font: Font, c: Words, only?: Part) {
     const side = picked && picked !== '#ffffff' ? front.clone().offsetHSL(0, 0, -0.16) : o.part === 'title' && c.recipientName ? theme : o.part !== 'body' && !picked ? dark : new THREE.Color('#555555');
     const kind = o.from ? 'from' : o.part, sample = !!c.samples?.includes(kind);
     const line = new THREE.Group(), size = o.size * k;
+    const rise: Rise = { since: { value: THERE }, down: { value: 0 }, first: { value: order } };
+    const depth = move(new THREE.MeshDepthMaterial(), l.idle, size, time, rise);
+    line.userData.letters = { rise: (since, down) => { rise.since.value = since; rise.down.value = down; }, rest: () => { rise.since.value = THERE; } } satisfies Letters;
     for (const layer of layers(l.look, front, side, theme, size, o.depth * k, o.part === 'body', many && o.part === 'body')) {
       const geo = lineGeometry(font, glyphs, size, layer.solid, order, BOLD[l.font] ?? 0, layer.paint);
       if (!geo) { layer.face.dispose(); layer.side.dispose(); continue; }
-      const mesh = new THREE.Mesh(geo, [move(layer.face, l.idle, size, time), move(layer.side, l.idle, size, time)]);
+      const mesh = new THREE.Mesh(geo, [move(layer.face, l.idle, size, time, rise), move(layer.side, l.idle, size, time, rise)]);
+      mesh.customDepthMaterial = depth; // the shadow comes up with them
       if (sample) fade(mesh, o.part === 'body' ? 0.75 : 0.55);
       if (sample || layer.noShadow || (many && o.part === 'body')) mesh.userData.noShadow = true;
       line.add(mesh);

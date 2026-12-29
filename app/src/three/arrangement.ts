@@ -7,7 +7,7 @@ import { buildObject, loadModels, modelReady, objectColor } from './objects';
 import { contentFont, disposeTree, loadPhoto, floatingPhoto, SAMPLE_PHOTO, type BuiltPreset, type PresetContent } from './presets/common';
 import type { Enter } from '@shared/motion';
 import { extent, startMotion } from '@shared/designs';
-import { Effects, entrance } from './motion';
+import { Effects, entrance, type Spot } from './motion';
 import { buildWords, fade } from './lettering';
 import type { loadFont } from './text';
 
@@ -21,7 +21,7 @@ export const newId = () => `i${++count}`;
 export const withIds = (items: Item[]): PlacedItem[] => items.map((i) => ({ ...i, id: newId() }));
 export const withoutIds = (items: PlacedItem[]): Item[] => items.map(({ id: _id, ...i }) => i);
 
-interface Node { id: string; look: string; /** which lines of the words it shows */ lines?: Set<string>; group: THREE.Group; inner: THREE.Group; update(t: number): void; replay(style: Enter): void }
+interface Node { /** half its width before it is placed, and when it comes in */ foot: number; delay: number; id: string; look: string; /** which lines of the words it shows */ lines?: Set<string>; group: THREE.Group; inner: THREE.Group; update(t: number): void; replay(style: Enter): void }
 
 export class Arrangement {
   readonly root = new THREE.Group();
@@ -89,7 +89,7 @@ export class Arrangement {
     group.userData.item = item.id;
     const intro = entrance(this.root, this.first ? this.enter : 'pop');
     const delay = this.first ? order * 0.07 : 0;
-    let update = (_t: number) => {}, lines: Set<string> | undefined;
+    let foot = 0, update = (_t: number) => {}, lines: Set<string> | undefined;
     if (isWords(item.k)) {
       const words = buildWords(this.font!, this.content, item.k === 'text' ? undefined : (item.k as Part));
       inner.add(words.group);
@@ -100,20 +100,23 @@ export class Arrangement {
       const o = item.k === 'photo' ? floatingPhoto(this.photos.get(look)!, item.p ?? 0) : buildObject(item, this.content.color);
       if (look === SAMPLE_PHOTO) fade(o.group);
       inner.add(o.group);
+      if (item.k !== 'photo') { const b = new THREE.Box3().setFromObject(inner); foot = Math.min(0.3, (b.max.x - b.min.x + b.max.z - b.min.z) / 4); }
       update = o.update;
       intro.add(inner, delay);
       intro.side(order % 2 ? 1 : -1);
     }
-    return { id: item.id, look, lines, group, inner, update: (t) => { intro.update(t); update(t); }, replay: intro.replay };
+    return { foot, delay, id: item.id, look, lines, group, inner, update: (t) => { intro.update(t); update(t); }, replay: intro.replay };
   }
 
   private drop(n: Node) {
     this.root.remove(n.group);
     this.nodes.delete(n.id);
     // the photo's picture is shared between builds; everything else belongs to the node
-    n.group.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) mat.dispose(); });
+    n.group.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); m.customDepthMaterial?.dispose(); for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) mat.dispose(); });
   }
 
+  /** Where objects stand on the floor. */
+  spots(): Spot[] { return [...this.nodes.values()].filter((n) => n.foot && n.group.position.y < 0.03).map((n) => ({ x: n.group.position.x, z: n.group.position.z, r: n.foot * n.group.scale.x, delay: n.delay })); }
   group(id: string) { return this.nodes.get(id)?.group ?? null; }
   groups() { return [...this.nodes.values()].map((n) => n.group); }
   update(t: number) { for (const n of this.nodes.values()) n.update(t); }
@@ -143,7 +146,7 @@ export async function buildArranged(c: PresetContent, items: Item[], presetId: s
   const own = startMotion(presetId);
   let motion = c.motion ?? own;
   const arrange = new Arrangement(c, motion.enter);
-  const effects = new Effects(motion, c.color);
+  const effects = new Effects(motion, c.color, () => arrange.spots());
   arrange.setItems(items.map((i) => ('id' in i ? (i as PlacedItem) : { ...i, id: newId() })));
   await arrange.setContent(c);
   const root = new THREE.Group();

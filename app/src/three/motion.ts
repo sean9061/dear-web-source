@@ -17,20 +17,30 @@ const BOX = { x: 0, z: 0.2, size: 0.24, opens: 1.15 };
 const TIMING: Record<Enter, { dur: number; gap: number; from: number; burst: number }> = {
   pop: { dur: 0.6, gap: 1, from: 0, burst: 0.3 },
   fall: { dur: 0.85, gap: 1.5, from: 0, burst: 0.55 },
-  grow: { dur: 1.9, gap: 1.6, from: 0, burst: 1.1 },
+  grow: { dur: 2.6, gap: 1.5, from: 0.12, burst: 1.5 },
   spin: { dur: 1.0, gap: 1.2, from: 0, burst: 0.6 },
   fly: { dur: 1.0, gap: 1.6, from: 0, burst: 0.9 },
   box: { dur: 0.85, gap: 1.1, from: BOX.opens, burst: BOX.opens },
 };
 
+/** A spring let go at 0 that comes to rest at 1: `w` how fast, `z` how damped. */
+const spring = (t: number, w: number, z: number) => { if (t <= 0) return 0; const d = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * t) * (Math.cos(d * t) + ((z * w) / d) * Math.sin(d * t)); };
+/** when that spring is at 1 for the first time */
+const arrives = (w: number, z: number) => { const d = w * Math.sqrt(1 - z * z); return (PI - Math.atan2(d, z * w)) / d; };
+const STANDS = [6.6, 0.5] as const, FLOATS = [4.6, 0.74] as const, LANDED = arrives(...STANDS);
+
 // ---------- entrance
-interface Actor { obj: THREE.Object3D; /** stands there already */ there: boolean; delay: number; pos: THREE.Vector3; ry: number; rz: number; scale: THREE.Vector3; start: THREE.Vector3; side: number }
+interface Actor { obj: THREE.Object3D; /** stands there already */ there: boolean; delay: number; pos: THREE.Vector3; ry: number; rz: number; scale: THREE.Vector3; start: THREE.Vector3; side: number; /** its highest point, before it is placed */ top: number }
+
+/** A line of words can bring its letters up one by one. */
+export interface Letters { /** `since` it began, from `down` below */ rise(since: number, down: number): void; /** all of them where they belong */ rest(): void }
+const letters = (o: THREE.Object3D) => o.userData.letters as Letters | undefined;
 
 /** `root` is the scene the objects belong to: flying in and the gift box use its coordinates. */
 export function entrance(root: THREE.Object3D, style: Enter = 'pop') {
   const actors: Actor[] = [];
   let begun: number | null = null, settled = false;
-  const hide = () => { for (const a of actors) a.obj.scale.setScalar(0.0001); };
+  const hide = () => { for (const a of actors) { a.obj.scale.setScalar(0.0001); letters(a.obj)?.rest(); } };
   const prepare = () => {
     const m = new THREE.Matrix4();
     for (const a of actors) {
@@ -46,6 +56,7 @@ export function entrance(root: THREE.Object3D, style: Enter = 'pop') {
     const k = clamp01(e / dur);
     let sx = 1, sy = 1, ry = 0, rz = 0;
     a.obj.position.copy(a.pos);
+    if (k >= 1) letters(a.obj)?.rest();
     if (e < 0) sx = sy = 0;
     else if (k < 1) switch (style) {
       // bursts out too big, hops, and settles
@@ -63,13 +74,15 @@ export function entrance(root: THREE.Object3D, style: Enter = 'pop') {
         rz = f < 1 ? a.side * 0.35 * (1 - f) : 0;
         break;
       }
-      // a thin sprout stretches up from the floor, swaying, and then fills out
+      // pushes up through the floor in its own shape, turning; what stands there stretches at the end and springs back, its foot on the floor
       case 'grow': {
-        const f = clamp01(k / 0.58), g = (k - 0.58) / 0.42;
-        sy = g < 0 ? 1.2 * f * f * (3 - 2 * f) : 1 + 0.2 * Math.exp(-g * 4) * Math.cos(g * 9);
-        sx = g < 0 ? 0.13 * clamp01(k * 10) : 0.13 + 0.87 * outBack(g);
-        a.obj.position.lerpVectors(a.start, a.pos, f * f * (3 - 2 * f));
-        rz = a.side * 0.13 * Math.sin(k * 15) * (1 - k);
+        const word = letters(a.obj);
+        if (word) { word.rise(e, a.pos.y - a.start.y); break; } // one letter after another (lettering.ts)
+        const stands = a.pos.y - a.start.y < 0.03, x = spring(e, ...(stands ? STANDS : FLOATS)), under = a.top - a.start.y + 0.01;
+        if (stands && e > LANDED) { sy = 1 + (x - 1) * 1.15; sx = 1 / Math.sqrt(sy); }
+        else { a.obj.position.y -= under * (1 - x); sx = sy = 0.8 + 0.2 * x; }
+        ry = a.side * (stands ? 0.5 : 0.3) * (1 - x);
+        rz = a.side * 0.05 * (1 - x);
         break;
       }
       case 'spin': sx = sy = outBack(k); ry = (1 - outCubic(k)) * PI * 5 * a.side; a.obj.position.y += 0.22 * hill(k); break;
@@ -82,7 +95,7 @@ export function entrance(root: THREE.Object3D, style: Enter = 'pop') {
   };
   return {
     add(obj: THREE.Object3D, delay: number, there = false) {
-      actors.push({ obj, there, delay, pos: obj.position.clone(), ry: obj.rotation.y, rz: obj.rotation.z, scale: obj.scale.clone(), start: new THREE.Vector3(), side: actors.length % 2 ? 1 : -1 });
+      actors.push({ obj, there, delay, pos: obj.position.clone(), ry: obj.rotation.y, rz: obj.rotation.z, scale: obj.scale.clone(), start: new THREE.Vector3(), side: actors.length % 2 ? 1 : -1, top: letters(obj) ? 0 : new THREE.Box3().setFromObject(obj).max.y });
       if (!there) obj.scale.setScalar(0.0001);
     },
     replay(next: Enter = style) { for (const a of actors) a.there = false; style = next; begun = null; settled = false; hide(); },
@@ -240,16 +253,73 @@ function giftBox(theme: string): Effect {
   };
 }
 
+/** Where something comes up through the floor, how wide it is, and when. */
+export interface Spot { x: number; z: number; r: number; delay: number }
+
+let swell: THREE.Texture | null = null;
+/** A ring that stands out from the floor: only the light on one side and the shade on the other, like the buttons. */
+function swelling() {
+  if (swell) return swell;
+  const n = 192, d = new Uint8ClampedArray(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) / n) * 2 - 1, y = ((j + 0.5) / n) * 2 - 1, r = Math.hypot(x, y) || 1, u = (r - 0.66) / 0.15;
+    const slope = u * Math.exp(-u * u) * 2.33 * ((x * -0.62 + y * 0.78) / r), k = (j * n + i) * 4; // lit from the front left, as everything is
+    d.set(slope > 0 ? [255, 255, 255, slope * 255] : [70, 52, 120, -slope * 120], k);
+  }
+  const c = document.createElement('canvas'); c.width = c.height = n;
+  c.getContext('2d')!.putImageData(new ImageData(d, n, n), 0, 0);
+  swell = new THREE.CanvasTexture(c); swell.colorSpace = THREE.SRGBColorSpace;
+  return swell;
+}
+const SPOTS = 24, CRUMBS = 9;
+/** What the floor does when things grow out of it: it swells and settles again, and crumbs of light hop away. Until they have come up,
+ *  what is still below it is hidden (in AR there is no floor to do that). */
+function ground(theme: string, spots: () => Spot[]): Effect {
+  const g = new THREE.Group(), { gap, from, dur } = TIMING.grow;
+  const cover = new THREE.Mesh(new THREE.CircleGeometry(2.5, 40).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ colorWrite: false }));
+  cover.position.y = -0.004; cover.renderOrder = -1; cover.userData.noShadow = true;
+  const plane = new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2);
+  const rings = Array.from({ length: SPOTS }, (_, i) => { const m = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: swelling(), transparent: true, depthWrite: false })); m.position.y = 0.001 + i * 0.00005; m.userData.noShadow = true; return m; });
+  const crumbs = pieces(new THREE.IcosahedronGeometry(0.0085, 1), ['#ffffff', theme, '#ffffff', '#ffd34d'], SPOTS * CRUMBS, (o, i, s) => {
+    const at = list[Math.floor(i / CRUMBS)], e = at ? s - from - at.delay * gap - 0.05 - rnd(i, 1) * 0.12 : -1, life = 0.5 + rnd(i, 2) * 0.3;
+    if (e < 0 || e > life) return void o.scale.setScalar(0);
+    const a = ((i % CRUMBS) + rnd(i, 3) * 0.7) / CRUMBS * PI * 2, out = at.r * 0.75 + (0.05 + rnd(i, 4) * 0.09) * outCubic(e / life);
+    o.position.set(at.x + Math.cos(a) * out, 0.006 + (0.05 + rnd(i, 5) * 0.09) * hill(e / life), at.z + Math.sin(a) * out);
+    o.scale.setScalar((0.55 + rnd(i, 6) * 0.75) * clamp01(e * 14) * clamp01((life - e) * 7));
+  });
+  let list: Spot[] = [];
+  g.add(cover, ...rings, crumbs.object);
+  return {
+    object: g,
+    update(s, t) {
+      g.visible = s < from + dur + 2 && !still();
+      if (!g.visible) return;
+      list = spots();
+      rings.forEach((m, i) => {
+        const at = list[i], e = at ? s - at.delay * gap : -1, k = clamp01(e / 1.05);
+        m.visible = e > 0 && k < 1;
+        if (!m.visible) return;
+        m.position.x = at.x; m.position.z = at.z;
+        m.scale.setScalar((at.r + 0.02) * (0.7 + 1.35 * outCubic(k)));
+        m.material.opacity = clamp01(e / 0.14) * (1 - k) ** 1.4;
+      });
+      crumbs.update(s, t);
+    },
+  };
+}
+
 export class Effects {
   readonly root = new THREE.Group();
   private box: Effect | null = null;
   private burst: Effect | null = null;
   private air: Effect | null = null;
+  private ground: Effect | null = null;
   private start: number | null = null;
   /** called with what was just built (shadows) */
   onBuilt?: (o: THREE.Object3D) => void;
 
-  constructor(public motion: Motion, private theme: string) { this.build(); }
+  /** @param spots where the objects come up, if they grow out of the floor */
+  constructor(public motion: Motion, private theme: string, private spots: () => Spot[]) { this.build(); }
 
   set(motion: Motion, theme: string) {
     if (motion.enter === this.motion.enter && motion.burst === this.motion.burst && motion.air === this.motion.air && theme === this.theme) return;
@@ -263,7 +333,8 @@ export class Effects {
     this.box = enter === 'box' ? giftBox(this.theme) : null;
     this.burst = burst === 'none' ? null : BURST[burst](this.theme);
     this.air = air === 'none' ? null : AIR[air](this.theme);
-    for (const e of [this.box, this.burst, this.air]) if (e) this.root.add(e.object);
+    this.ground = enter === 'grow' ? ground(this.theme, this.spots) : null;
+    for (const e of [this.box, this.burst, this.air, this.ground]) if (e) this.root.add(e.object);
     if (this.box) this.onBuilt?.(this.box.object);
   }
   private clear() {
@@ -275,6 +346,7 @@ export class Effects {
     this.start ??= t;
     const s = t - this.start;
     this.box?.update(s, t);
+    this.ground?.update(s, t);
     if (this.burst) { this.burst.object.visible = !still(); this.burst.update(s - TIMING[this.motion.enter].burst, t); }
     this.air?.update(s, t);
   }
