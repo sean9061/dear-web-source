@@ -7,6 +7,8 @@ import './index.css';
 const Home = lazy(() => import('./room/Home'));
 const Create = lazy(() => import('./room/Create'));
 const Receive = lazy(() => import('./room/Receive'));
+const Terms = lazy(() => import('./room/Legal').then((m) => ({ default: m.Terms })));
+const Privacy = lazy(() => import('./room/Legal').then((m) => ({ default: m.Privacy })));
 const NotFound = lazy(() => import('./room/NotFound'));
 
 const router = createBrowserRouter([
@@ -16,6 +18,8 @@ const router = createBrowserRouter([
       { path: '/', element: <Home /> },
       { path: '/create/:presetId', element: <Create /> },
       { path: '/m/:token', element: <Receive /> },
+      { path: '/terms', element: <Terms /> },
+      { path: '/privacy', element: <Privacy /> },
       { path: '*', element: <NotFound /> },
     ],
   },

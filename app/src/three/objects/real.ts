@@ -6,13 +6,14 @@ import * as THREE from 'three';
 let room: THREE.DataTexture | null = null;
 function surroundings() {
   if (room) return room;
-  const w = 128, h = 64, a = new Float32Array(w * h * 4), soft = (x: number, r: number, e: number) => Math.min(1, Math.max(0, (r - Math.abs(x)) / e + 0.5));
+  const w = 128, h = 64, a = new Uint16Array(w * h * 4), half = THREE.DataUtils.toHalfFloat, soft = (x: number, r: number, e: number) => Math.min(1, Math.max(0, (r - Math.abs(x)) / e + 0.5));
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const up = (j + 0.5) / h * 2 - 1, turn = (i + 0.5) / w * 2 - 1, k = (j * w + i) * 4;
     const wall = 0.32 + 0.3 * Math.max(0, up) + 0.1 * Math.min(0, up), lamp = 4 * soft(up - 0.78, 0.14, 0.1), pane = 15 * soft(up - 0.34, 0.2, 0.05) * (soft(turn - 0.36, 0.055, 0.02) + soft(turn - 0.2, 0.045, 0.02)), fill = 1.1 * soft(up - 0.2, 0.35, 0.3) * soft(turn + 0.42, 0.14, 0.15);
-    a[k] = wall * (up < 0 ? 1.12 : 1) + lamp + pane * 0.98 + fill; a[k + 1] = wall + lamp * 0.95 + pane + fill * 0.96; a[k + 2] = wall * (up < 0 ? 0.88 : 1.03) + lamp * 0.86 + pane * 1.04 + fill * 0.9; a[k + 3] = 1;
+    a[k] = half(wall * (up < 0 ? 1.12 : 1) + lamp + pane * 0.98 + fill); a[k + 1] = half(wall + lamp * 0.95 + pane + fill * 0.96); a[k + 2] = half(wall * (up < 0 ? 0.88 : 1.03) + lamp * 0.86 + pane * 1.04 + fill * 0.9); a[k + 3] = half(1);
   }
-  room = new THREE.DataTexture(a, w, h, THREE.RGBAFormat, THREE.FloatType);
+  // 16 bits: iPhones cannot blend between the pixels of a 32-bit picture, and would show a black room instead
+  room = new THREE.DataTexture(a, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
   room.mapping = THREE.EquirectangularReflectionMapping; room.magFilter = room.minFilter = THREE.LinearFilter; room.needsUpdate = true;
   return room;
 }

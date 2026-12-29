@@ -108,6 +108,9 @@ export function addLights(scene: THREE.Scene) {
   scene.add(sun);
 }
 
+/** How everything is lit where the message stands, in the 3D view (room.ts) and in AR: from the front left, a little above the one who looks. */
+export const SUN = { at: [-0.7, 1.9, 1.7], power: 2.6 } as const;
+
 export function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = o as THREE.Mesh;

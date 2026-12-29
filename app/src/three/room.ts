@@ -2,6 +2,7 @@
 // (none on the wall: the message would appear there a second time).
 // The room turns with the viewer, so dragging turns the object as if it stood on a turntable.
 import * as THREE from 'three';
+import { SUN } from './presets/common';
 
 const WALL_Z = -0.62;
 
@@ -21,8 +22,8 @@ export function addRoom(scene: THREE.Scene, renderer: THREE.WebGLRenderer, wall:
   // the scene's sun belongs to the room, so the shadow always falls the same way
   const sun = scene.children.find((o): o is THREE.DirectionalLight => (o as THREE.DirectionalLight).isDirectionalLight);
   if (sun) {
-    sun.position.set(-0.7, 1.9, 1.7);
-    sun.intensity = 2.6;
+    sun.position.set(...SUN.at);
+    sun.intensity = SUN.power;
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.radius = 5;

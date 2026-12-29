@@ -63,6 +63,7 @@ export function Preview({ draft, viewer, token, changed, busy, error, show, onSh
           <button type="button" className="r-btn r-main w-full" disabled={busy} onClick={onLink}>{busy ? 'つくっています…' : 'リンクをつくる'}</button>
           <ErrorText>{error}</ErrorText>
           <p className="-mt-1 text-sm text-sub">{changed ? '内容を変えたので、新しいリンクになります。前のリンクは、前の内容のまま開けます。' : 'リンクは30日間開けます。不適切な内容は、通報を受けて止めることがあります。'}</p>
+          <p className="-mt-2 text-sm text-sub">リンクをつくると、<a href="/terms" target="_blank" rel="noopener" className="underline underline-offset-4">利用規約</a>と<a href="/privacy" target="_blank" rel="noopener" className="underline underline-offset-4">プライバシーポリシー</a>に同意したことになります。</p>
         </>
       )}
       {capture.sheet}

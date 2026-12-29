@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { signPicture } from '@/lib/brand';
 import type { BuiltPreset } from '@/three/presets';
-import { addLights } from '@/three/presets/common';
+import { addLights, SUN } from '@/three/presets/common';
 import { fitFloor, Floor } from './floor';
 import { FloorView } from './FloorView';
 
@@ -73,6 +73,7 @@ export class ArSession {
   private scene = new THREE.Scene();
   private camera!: THREE.PerspectiveCamera;
   private holder = new THREE.Group();
+  private lights = new THREE.Group();
   private raycaster = new THREE.Raycaster();
   readonly floor = new Floor();
   private floorView = new FloorView();
@@ -138,6 +139,11 @@ export class ArSession {
     const vfov = (2 * Math.atan(H / 2 / this.alva.intrinsics.fy) * 180) / Math.PI;
     this.camera = new THREE.PerspectiveCamera(vfov, W / H, 0.01, 1000);
     addLights(this.scene);
+    for (const o of [...this.scene.children]) {
+      this.lights.add(o);
+      if (o instanceof THREE.DirectionalLight) { o.position.set(...SUN.at); o.intensity = SUN.power; this.lights.add(o.target); }
+    }
+    this.scene.add(this.lights);
     this.scene.add(this.camera);
     this.holder.visible = false;
     this.holder.add(this.built.root);
@@ -165,6 +171,15 @@ export class ArSession {
     for (const o of hidden) o.visible = false;
     for (const o of culled) o.frustumCulled = true;
     renderer.clear(); // none of this is to be seen
+  }
+
+  /** The light comes from above the floor and from where the viewer stands, as in the 3D view. The axes of the scene are no help: they are those
+   *  of the phone at the moment tracking started, so its light would come from behind when the phone was held toward the floor. */
+  private turnLights() {
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.holder.quaternion), to = this.camera.position.clone().sub(this.holder.position).projectOnPlane(up);
+    if (to.length() < 1e-3) return; // straight from above: as it was
+    to.normalize();
+    this.lights.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(up.clone().cross(to), up, to));
   }
 
   get placed() { return this.holder.visible; }
@@ -213,6 +228,7 @@ export class ArSession {
     this.video?.remove();
     this.floorView.dispose();
     this.renderer?.dispose();
+    this.renderer?.forceContextLoss(); // its pictures are given back at once, not some time later
     this.renderer?.domElement.remove();
     this.frameCanvas.remove();
   }
@@ -271,6 +287,7 @@ export class ArSession {
     this.timer.update();
     this.built.update(this.timer.getElapsed());
     this.floorView.update(this.timer.getElapsed(), this.floor, this.tracking && (!this.holder.visible || this.dragging), this.aim);
+    if (this.holder.visible) this.turnLights();
     this.renderer.render(this.scene, camera);
   };
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { called } from '@shared/lettering';
 import { presetsOf, SCENES, type Scene } from '@shared/presets';
+import { LegalLinks } from './Legal';
 import { deleteMessage, forgetSent, listSent, type SentItem } from '@/lib/api';
 import { PARENT_KEY } from '@/lib/track';
 import { ShareLink } from './ShareLink';
@@ -66,6 +67,7 @@ export default function Home() {
             </ul>
           </section>
         )}
+        <footer className="mt-12"><LegalLinks /></footer>
       </div>
       {picked && <SentSheet key={picked.token} item={picked} onClose={() => setPicked(null)} onGone={() => { setSent(listSent()); setPicked(null); }} />}
     </main>

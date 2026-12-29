@@ -105,6 +105,7 @@ export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ pr
       camera.setViewOffset(w, h, 0, -inset() / 2, w, h);
       camera.updateProjectionMatrix();
       aim(true);
+      renderer.render(scene, camera); // a canvas that changes its size is black until it is drawn again
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
@@ -132,6 +133,7 @@ export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ pr
       room.dispose();
       state.current?.built?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // an iPhone keeps few of these, and gives the memory back late: the next view would stay dark
       renderer.domElement.remove();
       state.current = null;
     };
