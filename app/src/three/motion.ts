@@ -78,7 +78,7 @@ export function entrance(root: THREE.Object3D, style: Enter = 'pop') {
       case 'grow': {
         const word = letters(a.obj);
         if (word) { word.rise(e, a.pos.y - a.start.y); break; } // one letter after another (lettering.ts)
-        const stands = a.pos.y - a.start.y < 0.03, x = spring(e, ...(stands ? STANDS : FLOATS)), under = a.top - a.start.y + 0.01;
+        const stands = a.pos.y - a.start.y < 0.03, [speed, damping] = stands ? STANDS : FLOATS, x = spring(e, speed, damping), under = a.top - a.start.y + 0.01;
         if (stands && e > LANDED) { sy = 1 + (x - 1) * 1.15; sx = 1 / Math.sqrt(sy); }
         else { a.obj.position.y -= under * (1 - x); sx = sy = 0.8 + 0.2 * x; }
         ry = a.side * (stands ? 0.5 : 0.3) * (1 - x);
