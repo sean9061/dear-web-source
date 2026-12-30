@@ -12,7 +12,7 @@ import { buildPreset } from '@/three/presets';
 import { ArSession, type ArPhase } from '@/ar/ArSession';
 import { sendReport } from '@/lib/api';
 import { externalBrowserUrl } from '@/lib/env';
-import { flush, track as send } from '@/lib/track';
+import { flush, track as send, trackWait } from '@/lib/track';
 import { Sheet, Shutter, Tool } from './ui';
 import { ArGuide } from './ArGuide';
 import { NextButton, NextPanel } from './Next';
@@ -123,13 +123,17 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
 
   useEffect(() => {
     let s: ArSession | null = null;
-    let cancelled = false;
+    let cancelled = false, waited = false;
+    const from = performance.now();
     (async () => {
       try {
         const built = await buildPreset(m.presetId, presetContent(m));
         if (cancelled) { built.dispose(); return; }
         s = new ArSession(el.current!, built, {
-          onPhase: (p, i) => { setPhase(p); setPlaced(i.placed); setHint(''); },
+          onPhase: (p, i) => {
+            if (p !== 'starting' && !waited) { waited = true; if (m.token) trackWait('ar', performance.now() - from, m.token); }
+            setPhase(p); setPlaced(i.placed); setHint('');
+          },
           onPlaced: (i) => { setPlacedOnce(true); track('ar_placed', m.token, { how: i.how, n: i.count }); },
           onPlaceFailed: (found) => {
             setHint(found ? 'タイルの出ている所をタップしてください' : 'まだ床を探しています。スマホを左右に動かしてください');
@@ -140,7 +144,7 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
         session.current = s;
         await s.start(stream, { useSensor });
       } catch (e) {
-        track('error', m.token, { where: 'ar_start', message: e instanceof Error ? e.message : String(e) });
+        track('error', m.token, { where: 'ar_start', message: String(e).slice(0, 200) });
         onFallback('AR を始められなかったので、画面の中で表示しています。');
       }
     })();
@@ -196,13 +200,14 @@ export function View3DStage({ m, note, onCamera, onLeave }: { m: MessageView; no
   const [menu, setMenu] = useState(false);
   const [ready, setReady] = useState(false);
   const capture = useCaptureFlow(m.token, m.presetId);
-  useEffect(() => { if (ready) track('ar_placed', m.token, { how: '3d' }); }, [ready, m.token]);
+  const [from] = useState(() => performance.now());
+  useEffect(() => { if (!ready) return; track('ar_placed', m.token, { how: '3d' }); if (m.token) trackWait('3d', performance.now() - from, m.token); }, [ready, m.token, from]);
   const [noted, setNoted] = useState(false); // read by now: it lies over the picture on a small screen
   useEffect(() => { const t = setTimeout(() => setNoted(true), 7000); return () => clearTimeout(t); }, []);
   return (
     <main className="fixed inset-0 overflow-hidden" style={{ background: wallOf(m.presetId) }}>
       <Viewer3D ref={viewer} className="absolute inset-0" presetId={m.presetId} content={presetContent(m)} wall={wallOf(m.presetId)} floor={FLOOR} onReady={() => setReady(true)}
-        onError={(e) => track('error', m.token, { where: '3d', message: e instanceof Error ? e.message : String(e) })} />
+        onError={(e) => track('error', m.token, { where: '3d', message: String(e).slice(0, 200) })} />
       <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md px-5 pb-[calc(env(safe-area-inset-bottom)+8px)]">
         {note && !noted && <p role="status" className="mx-auto mb-4 w-fit rounded-2xl bg-cream px-4 py-2.5 text-[15px] font-bold leading-snug [text-wrap:balance] [word-break:auto-phrase]">{note}</p>}
         <div className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center">

@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
 import './index.css';
+import { trackVisit } from './lib/track';
 
 // each page is loaded when it is needed; most of them carry three.js
 const Home = lazy(() => import('./room/Home'));
@@ -25,6 +26,7 @@ const router = createBrowserRouter([
   },
 ]);
 
+trackVisit();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <RouterProvider router={router} />

@@ -1,11 +1,11 @@
-// Terms, privacy policy, and the links to them. What the privacy policy says has to match worker/index.ts, src/lib/track.ts and
-// index.html (fonts): change them together, and move UPDATED.
+// Terms, privacy policy, and the links to them. What the privacy policy says has to match worker/index.ts, worker/stats.ts,
+// src/lib/track.ts and index.html (fonts): change them together, and move PRIVACY_CHANGED.
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { SERVICE_NAME } from '@/lib/brand';
 import { CONTACT_URL, OPERATOR, SOURCE_URL } from '@/lib/service';
 
-const UPDATED = '2026年12月29日';
+const MADE = '2026年12月29日', PRIVACY_CHANGED = '2026年12月30日';
 const Out = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer" className="r-text inline-flex items-center">{children}</a>;
 
 export function LegalLinks() {
@@ -19,13 +19,13 @@ export function LegalLinks() {
   );
 }
 
-function Page({ title, children }: { title: string; children: ReactNode }) {
+function Page({ title, changed, children }: { title: string; changed?: string; children: ReactNode }) {
   useEffect(() => { const before = document.title; document.title = `${title} | ${SERVICE_NAME}`; window.scrollTo(0, 0); return () => { document.title = before; }; }, [title]);
   return (
     <main className="mx-auto min-h-full max-w-md px-5 pb-14 pt-6">
       <Link to="/" className="r-text inline-flex items-center">トップへ</Link>
       <h1 className="r-h mt-4">{title}</h1>
-      <p className="mt-1 text-sm text-sub">{UPDATED} 制定</p>
+      <p className="mt-1 text-sm text-sub">{MADE} 制定{changed && `、${changed} 改定`}</p>
       {children}
       <footer className="mt-12"><LegalLinks /></footer>
     </main>
@@ -84,7 +84,7 @@ export function Terms() {
 
 export function Privacy() {
   return (
-    <Page title="プライバシーポリシー">
+    <Page title="プライバシーポリシー" changed={PRIVACY_CHANGED}>
       <p className="mt-6">{SERVICE_NAME}を運営する{OPERATOR}（以下「運営者」）が、どんな情報を、何のために扱うかを説明します。会員登録はありません。お祝いを送るときも受け取るときも、メールアドレスや電話番号は聞きません。</p>
       <Part title="お祝いの内容">
         <p>送る人が入れた名前、見出し、メッセージ、写真（3枚まで）と、選んだデザインをサーバーに保存します。お祝いを相手に見せるためと、通報の内容を確かめるために使います。</p>
@@ -97,12 +97,14 @@ export function Privacy() {
       <Part title="使われ方の記録">
         <p>サービスを直すために、次のことを記録します。</p>
         <List items={[
-          'お祝いを開いた、ARで置いた、写真を撮ったなどの操作と、その時刻',
+          '開いたページと、どのサイトやアプリから来たか（サイトの名前だけで、ページのアドレスは残しません）',
+          'お祝いをつくる途中でどこまで進んだか、お祝いを開いた、ARで置いた、写真を撮ったなどの操作と、その時刻',
           'どのお祝いでの操作か',
-          'ARの動き具合と、エラーの内容',
+          '画面が出るまでの時間、ARの動き具合、エラーの内容',
+          '端末の種類（iPhone、Androidなど）と、ブラウザの種類。機種の名前は残しません',
           'ブラウザごとにつくる、でたらめな文字列の番号',
         ]} />
-        <p>番号は、同じブラウザからの操作をまとめて数えるためのものです。名前とメッセージの文章は、この記録に入れません。</p>
+        <p>番号は、同じブラウザからの操作をまとめて数えるためのものです。名前とメッセージの文章は、この記録に入れません。記録を日ごとに合計した数は、Googleドライブの表にまとめます。表に1人ずつの記録や番号は入れません。</p>
       </Part>
       <Part title="通報と問い合わせ">
         <p>通報では、選んだ理由と書かれた内容を保存し、確認のために使います。問い合わせで受け取った内容と、返事がいるときに書いてもらうメールアドレスは、返事と対応のために使います。</p>
@@ -114,7 +116,7 @@ export function Privacy() {
         <p>お祝いは30日で開けなくなり、その後1日ほどのうちに、名前、見出し、メッセージ、写真をサーバーから消します。送った人が削除したときは、その場で消します。</p>
         <p>通報を受けて止めたお祝いは、写真をその場で消し、名前と文章は確認のために期限まで残します。</p>
         <p>データベースの復元用の控えには、消したあとも最大30日残ることがあります。</p>
-        <p>使われ方の記録と通報の内容は、90日たつと、その後1日ほどのうちに消します。</p>
+        <p>使われ方の記録と通報の内容は、90日たつと、その後1日ほどのうちに消します。日ごとに合計した数は、期限を決めずに残します。</p>
         <p>デザインの種類やつくった日時など、名前、文章、写真を除いたお祝いの記録は、期限を決めずに残します。</p>
       </Part>
       <Part title="ほかの会社のサービス">
@@ -123,6 +125,7 @@ export function Privacy() {
           'Cloudflare: 画面の配信とデータの保存。IPアドレスなどの接続の記録も扱われます',
           'Google Fonts: 画面の文字の表示。ページを開くと、IPアドレスなどがGoogleに伝わります',
           'Googleフォーム: 問い合わせの受け付け',
+          'Googleドライブ: 使われ方を日ごとに合計した数の保存',
           'LINE: 「LINEで送る」を押したときに、リンクと短い文をLINEに渡します',
         ]} />
         <p>このほかには、法律で求められた場合を除き、本人の同意なく情報をほかの人や会社に渡しません。</p>

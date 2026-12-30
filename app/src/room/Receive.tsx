@@ -7,7 +7,7 @@ import type { MessageView } from '@shared/message';
 import { fetchMessage, type FetchResult } from '@/lib/api';
 import { loadAr, openCamera, type Camera } from '@/lib/camera';
 import { device } from '@/lib/env';
-import { track as send } from '@/lib/track';
+import { track as send, trackLanding } from '@/lib/track';
 import Stage, { type StageHandle } from './Stage';
 import { EditButton } from './ui';
 import { WALLS, wallOf } from './walls';
@@ -24,8 +24,12 @@ export default function Receive() {
   const navigate = useNavigate();
   const own = !!useLocation().state?.own; // the sender, from the list on the top page: not a visit, and there is a way back
   useEffect(() => {
-    if (!own) send('open', token, { inApp: device.inApp, line: device.line });
-    fetchMessage(token).then(setRes);
+    fetchMessage(token).then((r) => {
+      setRes(r);
+      if (own) return;
+      if (r.ok) { send('open', token, { inApp: device.inApp, line: device.line }); trackLanding('message', token); }
+      else send('open_failed', token, { why: r.reason });
+    });
   }, [token, own]);
   return <Opening m={res?.ok ? res.message : null} failed={res && !res.ok ? res.reason : null} token={token} onLeave={own ? () => navigate(-1) : undefined} />;
 }
@@ -52,7 +56,7 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
   // swipe up anywhere on the screen: the envelope opens as far as the finger has moved; let go past a quarter, or flick, and it opens
   const stage = useRef<StageHandle>(null);
   const from = useRef<{ id: number; y: number; at: number } | null>(null);
-  const open = () => { from.current = null; setStep('explain'); };
+  const open = () => { from.current = null; track('envelope_open', token); setStep('explain'); };
   const pulled = (e: React.PointerEvent) => Math.max(0, (from.current!.y - e.clientY) / (innerHeight * 0.42));
   const swipe = {
     onPointerDown: (e: React.PointerEvent) => { if (!from.current) from.current = { id: e.pointerId, y: e.clientY, at: e.timeStamp }; },

@@ -80,6 +80,9 @@ export default function Create() {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (preset) track('create_start', undefined, { preset: preset.id }); }, []);
+  // how far they get: each step once
+  const reached = useRef(new Set<string>());
+  const reach = (what: string | undefined) => { if (what && !reached.current.has(what)) { reached.current.add(what); track('create_step', undefined, { step: what }); } };
   const shots = useRef(photos);
   shots.current = photos;
   useEffect(() => () => { for (const p of shots.current) URL.revokeObjectURL(p.url); }, []);
@@ -150,9 +153,10 @@ export default function Create() {
     for (const file of files.slice(0, MAX_PHOTOS - photos.length)) try {
       const p = await preparePhoto(file), check = await checkPhoto(p.canvas);
       if (check.ok) good.push({ ...p, moderation: check.label });
-      else { URL.revokeObjectURL(p.url); setPhotoError('使えない写真がありました。別の写真を選んでください'); }
+      else { URL.revokeObjectURL(p.url); setPhotoError('使えない写真がありました。別の写真を選んでください'); track('error', undefined, { where: 'photo_refused' }); }
     } catch (e) {
       setPhotoError(e instanceof Error ? e.message : '写真を読み込めませんでした');
+      track('error', undefined, { where: 'photo', message: String(e).slice(0, 200) });
     }
     if (good.length) {
       const all = [...photos, ...good];
@@ -175,6 +179,7 @@ export default function Create() {
     clearErrors();
     setSubmitError('');
     if (to >= DESIGN) setDesigned(true);
+    reach([, 'message', 'photo', 'design'][to]);
     setStep(to);
   };
 
@@ -194,6 +199,7 @@ export default function Create() {
       setStep(first === 'recipientName' ? NAME : first === 'body' || first === 'senderName' ? MESSAGE : first === 'lettering' ? LETTERS : DESIGN);
       return;
     }
+    reach('preview');
     setReady(parsed.data);
     arrange.select(null);
     navigate('?preview=1');
@@ -213,6 +219,7 @@ export default function Create() {
       setMade({ token: res.token, of: contents });
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : 'リンクを作れませんでした');
+      track('error', undefined, { where: 'create', message: String(e).slice(0, 200) });
     } finally {
       setMaking(false);
     }

@@ -56,13 +56,15 @@ export const reportInput = z.object({
 export const EVENT_NAMES = [
   'create_start', 'create_complete', 'share_click', 'open', 'ar_level', 'camera_allow', 'camera_deny',
   'ar_placed', 'capture', 'create_own_click', 'external_browser_click', 'error',
+  'visit', 'create_step', 'open_failed', 'envelope_open', 'shown',
 ] as const;
 export const eventsInput = z.object({
   deviceId: z.string().min(8).max(64),
+  env: z.object({ os: z.string().max(20), browser: z.string().max(20) }).optional(), // missing from pages loaded before it was added
   events: z.array(z.object({
     name: z.enum(EVENT_NAMES),
     token: z.string().max(64).optional(),
-    props: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+    props: z.record(z.string().max(30), z.union([z.string().max(300), z.number(), z.boolean(), z.null()])).optional(),
     ts: z.number().optional(),
   })).max(50),
 });
