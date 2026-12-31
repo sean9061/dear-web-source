@@ -33,7 +33,10 @@ export function preloadAlva() {
 }
 
 /** searching: no floor yet. aim: the floor is known, but the middle of the picture is not on it. ready: a tap will place it */
-export type ArPhase = 'starting' | 'searching' | 'aim' | 'ready' | 'lost' | 'placed';
+/** `back`: still lost, but the camera points at the place again (the motion sensor says so) */
+export type ArPhase = 'starting' | 'searching' | 'aim' | 'ready' | 'lost' | 'back' | 'placed';
+/** Lost: say so after this long (a moment is not worth a word), and start a new map after the camera has looked at the place this long. */
+const LOST_SAID = 500, LOST_NEW_MAP = 2500;
 /** Where the ring lies on the screen, from the top (the drawn finger points there too). */
 export const AIM_Y = 0.54;
 export interface ArCallbacks {
@@ -96,6 +99,11 @@ export class ArSession {
   private align: { q: THREE.Quaternion | null; n: number } = { q: null, n: 0 };
   private tracking = false;
   private lastSlamQ: THREE.Quaternion | null = null;
+  private lostAt = 0;
+  private backAt = 0;
+  /** The map was thrown away while the message stood there: it is still drawn where it was, in the old axes, by the motion sensor alone,
+   *  until the new map has a floor to put it on. */
+  private kept: { align: THREE.Quaternion; eye: THREE.Vector3 } | null = null;
   private phase: ArPhase = 'starting';
   private places = 0;
   private timer = new THREE.Timer();
@@ -103,7 +111,7 @@ export class ArSession {
     if (e.alpha == null || e.beta == null || e.gamma == null) return;
     this.sensor.q = orientationQuat(e.alpha, e.beta, e.gamma, screen.orientation?.angle ?? 0);
   };
-  readonly stats = { frames: 0, tracked: 0, slamMs: 0, mapResets: 0, losts: 0 };
+  readonly stats = { frames: 0, tracked: 0, slamMs: 0, mapResets: 0, losts: 0, resettled: 0 };
 
   constructor(container: HTMLElement, built: BuiltPreset, cb: ArCallbacks = {}) {
     this.container = container;
@@ -203,6 +211,7 @@ export class ArSession {
   /** Take the preset away so the next tap places it again. */
   unplace() {
     this.holder.visible = false;
+    this.kept = null;
     this.setPhase(this.tracking ? this.trackedPhase() : 'searching');
   }
 
@@ -212,6 +221,7 @@ export class ArSession {
     this.align = { q: null, n: 0 };
     this.floor.reset();
     this.holder.visible = false;
+    this.kept = null;
     this.tracking = false;
     this.setPhase('searching');
   }
@@ -279,42 +289,85 @@ export class ArSession {
     this.stats.slamMs += performance.now() - s;
     this.stats.frames++;
     if (alva.lastStatus === 2) { // a new map has its own coordinates
-      this.stats.mapResets++;
-      this.floor.reset();
-      if (this.holder.visible) { this.tracking = false; this.unplace(); this.cb.onForgotten?.(); }
+      if (!this.holder.visible || this.keep()) this.newMap();
+      else { this.newMap(); this.tracking = false; this.unplace(); this.cb.onForgotten?.(); }
     }
 
     if (pose && applyPose(pose, camera.quaternion, camera.position)) {
       this.stats.tracked++;
-      this.tracking = true;
       this.lastSlamQ = camera.quaternion.clone();
       this.updateAlign();
       this.scene.visible = true;
-      if (!this.holder.visible && this.stats.frames % 5 === 0) this.findFloor();
-      const at = this.holder.visible ? null : this.floor.hit(this.rayAt(this.W / 2, this.H * AIM_Y));
-      this.aim = at && { at, scale: this.scaleAt(at) };
-      this.setPhase(this.trackedPhase());
+      if ((!this.holder.visible || this.kept) && this.stats.frames % 5 === 0) this.findFloor();
+      if (this.kept && !this.resettle()) this.lost();
+      else {
+        this.tracking = true;
+        this.lostAt = 0;
+        const at = this.holder.visible ? null : this.floor.hit(this.rayAt(this.W / 2, this.H * AIM_Y));
+        this.aim = at && { at, scale: this.scaleAt(at) };
+        this.setPhase(this.trackedPhase());
+      }
     } else {
       if (this.tracking) this.stats.losts++;
-      this.tracking = false;
-      if (this.align.q && this.sensor.q && this.lastSlamQ && this.holder.visible) {
-        // lost: keep the last position and turn with the sensor, so the preset stays roughly in place
-        camera.quaternion.copy(this.alignInv()).multiply(this.sensor.q);
-        this.scene.visible = true;
-      } else {
-        this.scene.visible = false;
-      }
+      this.lost();
       if (!this.holder.visible) {
         ctx.fillStyle = '#fff';
         for (const p of alva.getFramePoints()) ctx.fillRect(p.x, p.y, 2, 2);
       }
-      this.setPhase(alva.lastStatus === 4 ? 'lost' : 'searching');
     }
     this.timer.update();
     this.built.update(this.timer.getElapsed());
     this.floorView.update(this.timer.getElapsed(), this.floor, this.tracking && (!this.holder.visible || this.dragging), this.aim);
     if (this.holder.visible) this.turnLights();
     this.renderer.render(this.scene, camera);
+  }
+
+  private newMap() { this.stats.mapResets++; this.floor.reset(); this.align = { q: null, n: 0 }; }
+
+  /** A frame without a position in the map the message stands in. */
+  private lost() {
+    this.tracking = false;
+    const { camera, holder } = this, align = this.kept?.align ?? this.align.q;
+    if (!(align && this.sensor.q && this.lastSlamQ && holder.visible)) {
+      this.scene.visible = false;
+      this.setPhase(this.alva.lastStatus === 4 ? 'lost' : 'searching');
+      return;
+    }
+    // keep the last position and turn with the sensor, so the preset stays roughly in place
+    camera.quaternion.copy(align).invert().multiply(this.sensor.q);
+    if (this.kept) camera.position.copy(this.kept.eye);
+    this.scene.visible = true;
+    camera.updateMatrixWorld();
+    const now = performance.now(), at = holder.position.clone().project(camera);
+    const back = Math.abs(at.x) < 0.9 && Math.abs(at.y) < 0.9 && at.z < 1;
+    this.lostAt ||= now;
+    this.backAt = back ? this.backAt || now : 0;
+    if (now - this.lostAt > LOST_SAID) this.setPhase(back ? 'back' : 'lost');
+    // it looks at the place and does not know it again: the picture is too different from the one in the map. Begin anew instead of waiting
+    if (back && !this.kept && now - this.backAt > LOST_NEW_MAP && this.keep()) { this.alva.reset(); this.newMap(); }
+  }
+
+  /** Remember how the message is seen, before the map goes. Needs the motion sensor. */
+  private keep() {
+    if (!this.kept && this.align.q && this.sensor.q && this.lastSlamQ) this.kept = { align: this.align.q.clone(), eye: this.camera.position.clone() };
+    this.backAt = 0;
+    return !!this.kept;
+  }
+
+  /** Stand the message on the floor of the new map, where it is seen now: same direction, same size to the eye, same side to the viewer. */
+  private resettle(): boolean {
+    const { kept, align, holder, camera, floor } = this;
+    if (!kept || !align.q || align.n < 10 || !floor.found) return false;
+    const turn = this.alignInv().multiply(kept.align), way = holder.position.clone().sub(kept.eye), far = way.length();
+    const at = floor.hit(new THREE.Ray(camera.position.clone(), way.normalize().applyQuaternion(turn)));
+    if (!at) return false;
+    holder.scale.multiplyScalar(at.distanceTo(camera.position) / far);
+    holder.position.copy(at);
+    holder.quaternion.premultiply(turn);
+    holder.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0).applyQuaternion(holder.quaternion), floor.up)).normalize();
+    this.kept = null;
+    this.stats.resettled++;
+    return true;
   }
 
   private trackedPhase(): ArPhase { return this.holder.visible ? 'placed' : this.aim ? 'ready' : this.floor.found ? 'aim' : 'searching'; }

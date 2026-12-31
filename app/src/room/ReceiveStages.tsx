@@ -107,6 +107,7 @@ const PHASE_TEXT: Record<ArPhase, string> = {
   aim: 'スマホを下げて、\nタイルの出ている所を映してください',
   ready: '置きたい所に丸を合わせて、タップしてください',
   lost: '見失いました。置いた辺りを映すと戻ります',
+  back: 'ゆっくり左右に動かすと、ぴったり戻ります',
   placed: '近づいて、いろんな向きから見てみよう', // walking around it is what AR is for; what fingers can do is told once one has moved it
 };
 
@@ -123,7 +124,7 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
   const capture = useCaptureFlow(m.token, m.presetId);
   const [clear, setClear] = useState(false); // it stands there and the hint has been read: nothing over the picture
   const told = useRef(false); // once is enough: not again when it was lost for a moment
-  useEffect(() => { setClear(phase === 'placed' && !hint && told.current); if (phase !== 'placed' || hint) return; const t = setTimeout(() => { told.current = true; setClear(true); }, 7000); return () => clearTimeout(t); }, [phase, hint]);
+  useEffect(() => { setClear(phase === 'placed' && !hint && told.current); if (!(phase === 'placed' || phase === 'back') || hint) return; const t = setTimeout(() => { if (phase === 'placed') told.current = true; setClear(true); }, 7000); return () => clearTimeout(t); }, [phase, hint]);
 
   useEffect(() => {
     let s: ArSession | null = null;
@@ -175,7 +176,7 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
       if (!s || reported) return;
       reported = true;
       const st = s.stats;
-      track('ar_level', m.token, { level: 'slam_end', frames: st.frames, trackedPct: st.frames ? Math.round((st.tracked / st.frames) * 100) : 0, slamMs: st.frames ? Math.round(st.slamMs / st.frames) : 0, losts: st.losts, mapResets: st.mapResets });
+      track('ar_level', m.token, { level: 'slam_end', frames: st.frames, trackedPct: st.frames ? Math.round((st.tracked / st.frames) * 100) : 0, slamMs: st.frames ? Math.round(st.slamMs / st.frames) : 0, losts: st.losts, mapResets: st.mapResets, resettled: st.resettled });
       flush();
     };
     addEventListener('pagehide', report);
