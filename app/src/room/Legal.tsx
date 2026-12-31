@@ -14,7 +14,6 @@ export function LegalLinks() {
       <Link to="/terms" className="r-text inline-flex items-center">利用規約</Link>
       <Link to="/privacy" className="r-text inline-flex items-center">プライバシーポリシー</Link>
       {CONTACT_URL && <Out href={CONTACT_URL}>お問い合わせ</Out>}
-      <Out href={SOURCE_URL}>ソースコード</Out>
     </nav>
   );
 }
