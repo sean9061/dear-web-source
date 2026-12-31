@@ -5,7 +5,7 @@ import path from 'node:path';
 
 // 3D models, pictures and letter shapes are not in this repository: the dev server gets them from the site.
 const ASSETS = process.env.ASSETS || 'https://dear.poiesisfarm.com';
-const folders = ['glyphs', 'glyphs-stage', 'fonts3d', 'models', 'objects', 'presets', 'letters', 'mark.webp', 'icon.svg', 'apple-touch-icon.png'];
+const folders = ['emoji', 'glyphs', 'glyphs-stage', 'fonts3d', 'models', 'objects', 'presets', 'letters', 'mark.webp', 'icon.svg', 'apple-touch-icon.png'];
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

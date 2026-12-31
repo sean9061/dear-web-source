@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import { called, LETTER_COLORS, oldLettering, type LetterFont, type Lettering, type Part } from '@shared/lettering';
+import { letters } from '@shared/emoji';
+import { emojiPlate, emojiSolid, EMOJI_WIDTH, isEmoji, type Solid as Ready } from './emoji';
 import type { Letters } from './motion';
 import { splitLines } from './text';
 
@@ -65,7 +67,7 @@ export function partSpots(c: Words): Partial<Record<Part, { x: number; y: number
 export function wordsReach(c: Words) {
   const all = lines(c), l = letteringOf(c);
   if (!all.length) return { half: 0.33, top: 0.8 };
-  const half = l.shape === 'tate' ? Math.max(...all.map((o) => Math.abs(o.x) + o.size * 0.7)) : Math.max(...all.map((o) => Math.min(o.max, [...o.text].length * o.size * EM) / 2));
+  const half = l.shape === 'tate' ? Math.max(...all.map((o) => Math.abs(o.x) + o.size * 0.7)) : Math.max(...all.map((o) => Math.min(o.max, letters(o.text).length * o.size * EM) / 2));
   return { half: Math.max(0.33, half + 0.02), top: Math.max(0.8, all[0].y + all[0].size * 1.1) };
 }
 
@@ -75,18 +77,18 @@ const TURNED = /[A-Za-z0-9ー〜～\-‐–—―…‥=＝:：;；（）()「�
 const SMALL = /[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]/;
 
 function setLine(font: Font, o: Row, shape: Lettering['shape']): { glyphs: Glyph[]; k: number } {
-  const chars = [...o.text], data = font.data as unknown as { glyphs: Record<string, { ha: number }> };
-  const ha = (ch: string) => ((data.glyphs[ch] ?? data.glyphs['?'])?.ha ?? 1000) / 1000 * o.size;
-  const em = o.size * EM;
+  const chars = letters(o.text), data = font.data as unknown as { glyphs: Record<string, { ha: number }> };
+  const em = o.size * EM, turned = (ch: string) => !isEmoji(ch) && TURNED.test(ch);
+  const ha = (ch: string) => (isEmoji(ch) ? em * EMOJI_WIDTH : ((data.glyphs[ch] ?? data.glyphs['?'])?.ha ?? 1000) / 1000 * o.size);
   if (shape === 'tate') {
-    const step = chars.map((ch) => (TURNED.test(ch) || ch === ' ' ? ha(ch) : em));
+    const step = chars.map((ch) => (turned(ch) || ch === ' ' || isEmoji(ch) ? ha(ch) : em));
     const total = step.reduce((a, b) => a + b, 0), k = Math.min(1, o.max / total);
     let y = 0;
     return { k, glyphs: chars.map((ch, i) => {
       const mid = y - step[i] / 2;
       y -= step[i];
       const comma = /[、。，．]/.test(ch), small = SMALL.test(ch);
-      return { ch, x: (comma ? 0.6 : small ? 0.08 : 0) * em * k, y: (mid + (comma ? 0.6 : small ? 0.08 : 0) * em) * k, z: 0, rz: TURNED.test(ch) ? -PI / 2 : 0, ry: 0, run: -mid * k, at: -mid / total };
+      return { ch, x: (comma ? 0.6 : small ? 0.08 : 0) * em * k, y: (mid + (comma ? 0.6 : small ? 0.08 : 0) * em) * k, z: 0, rz: turned(ch) ? -PI / 2 : 0, ry: 0, run: -mid * k, at: -mid / total };
     }) };
   }
   const widths = chars.map(ha), total = widths.reduce((a, b) => a + b, 0), k = Math.min(1, o.max / total);
@@ -109,11 +111,18 @@ const BOLD: Partial<Record<LetterFont, number>> = { dot: 0.026, fude: 0.016, pen
 interface Solid { depth: number; /** wider than the letter all around, faces too */ grow?: number; bevel?: number; bevelDepth?: number; round?: number; /** behind the letters */ back?: number }
 type Paint = (along: number, up: number) => THREE.Color;
 
-/** All letters of a line as one geometry with two groups: faces (0) and sides (1). */
-function lineGeometry(font: Font, glyphs: Glyph[], size: number, solid: Solid, first: number, bold: number, paint?: Paint): THREE.BufferGeometry | null {
-  const shapes = new Map<string, THREE.BufferGeometry | null>();
+/** All letters of a line as one geometry with two groups: faces (0) and sides (1). Emoji have their own colors: they are left out here,
+    except from a plate, and are the only ones in the geometry that `emoji` asks for. */
+function lineGeometry(font: Font, glyphs: Glyph[], size: number, solid: Solid, first: number, bold: number, paint?: Paint, light = false, emoji = false): THREE.BufferGeometry | null {
+  const shapes = new Map<string, THREE.BufferGeometry | null>(), colors = new Map<string, Float32Array>();
+  const drawn = (ch: string): Ready | null => (emoji ? emojiSolid(ch, size * EM, solid.depth, light) : solid.grow ? emojiPlate(ch, size * EM, solid.depth, solid.grow, light) : null);
   const bevel = solid.bevel ?? 0, grow = (solid.grow ?? 0) + bold * size;
   const shapeOf = (ch: string) => {
+    if (!shapes.has(ch) && isEmoji(ch)) {
+      const e = drawn(ch);
+      shapes.set(ch, e?.geo ?? null);
+      if (e?.colors) colors.set(ch, e.colors);
+    }
     if (!shapes.has(ch)) {
       const g = new TextGeometry(ch, { font, size, depth: solid.depth, curveSegments: 3, bevelEnabled: bevel + grow > 0, bevelSize: bevel, bevelOffset: grow, bevelThickness: solid.bevelDepth ?? (bevel || size * 0.004), bevelSegments: solid.round ?? 1 });
       shapes.set(ch, g.getAttribute('position')?.count ? g : null);
@@ -121,27 +130,28 @@ function lineGeometry(font: Font, glyphs: Glyph[], size: number, solid: Solid, f
     return shapes.get(ch)!;
   };
   const ha = (ch: string) => ((font.data as unknown as { glyphs: Record<string, { ha: number }> }).glyphs[ch]?.ha ?? 1000) / 1000 * size;
-  const parts = glyphs.flatMap((g, i) => { const geo = g.ch.trim() ? shapeOf(g.ch) : null; return geo ? [{ g, geo, order: first + i }] : []; });
+  const parts = glyphs.flatMap((g, i) => { const geo = g.ch.trim() && (!emoji || isEmoji(g.ch)) ? shapeOf(g.ch) : null; return geo ? [{ g, geo, order: first + i }] : []; });
   const count = parts.reduce((n, p) => n + p.geo.getAttribute('position').count, 0);
   if (!count) return null;
-  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2), mid = new Float32Array(count * 4), col = paint ? new Float32Array(count * 3) : null;
+  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2), mid = new Float32Array(count * 4), col = paint || emoji ? new Float32Array(count * 3) : null;
   const m = new THREE.Matrix4(), r = new THREE.Matrix4(), v = new THREE.Vector3(), out = new THREE.BufferGeometry();
   let n = 0;
   for (const side of [0, 1]) {
     const from = n;
     for (const { g, geo, order } of parts) {
-      const cx = ha(g.ch) / 2, cy = MID * size, p = geo.getAttribute('position'), q = geo.getAttribute('normal');
+      const own = isEmoji(g.ch), cx = own ? 0 : ha(g.ch) / 2, cy = own ? 0 : MID * size, lift = emoji ? 0 : solid.depth / 2, tint = colors.get(g.ch), p = geo.getAttribute('position'), q = geo.getAttribute('normal');
       r.makeRotationFromEuler(new THREE.Euler(0, g.ry, g.rz, 'YXZ'));
       m.copy(r).setPosition(g.x, g.y, g.z);
       for (const range of geo.groups) {
         if (range.materialIndex !== side) continue;
         for (let i = range.start; i < range.start + range.count; i++, n++) {
           const lx = p.getX(i) - cx, ly = p.getY(i) - cy;
-          v.set(lx, ly, p.getZ(i) - solid.depth / 2 - (solid.back ?? 0)).applyMatrix4(m).toArray(pos, n * 3);
+          v.set(lx, ly, p.getZ(i) - lift - (solid.back ?? 0)).applyMatrix4(m).toArray(pos, n * 3);
           v.set(q.getX(i), q.getY(i), q.getZ(i)).applyMatrix4(r).toArray(nor, n * 3);
           uv[n * 2] = (g.run + lx) / size; uv[n * 2 + 1] = ly / size;
           mid.set([g.x, g.y, g.z, order], n * 4);
-          if (col && paint) paint(g.at + lx / (glyphs.length * size * EM), Math.min(1, Math.max(0, ly / (size * 0.95) + 0.5))).toArray(col, n * 3);
+          if (col && tint) col.set(tint.subarray(i * 3, i * 3 + 3), n * 3);
+          else if (col && paint) paint(g.at + lx / (glyphs.length * size * EM), Math.min(1, Math.max(0, ly / (size * 0.95) + 0.5))).toArray(col, n * 3);
         }
       }
     }
@@ -295,13 +305,22 @@ export function buildWords(font: Font, c: Words, only?: Part) {
     const depth = move(new THREE.MeshDepthMaterial(), l.idle, size, time, rise);
     line.userData.letters = { rise: (since, down) => { rise.since.value = since; rise.down.value = down; }, rest: () => { rise.since.value = THERE; } } satisfies Letters;
     for (const layer of layers(l.look, front, side, theme, size, o.depth * k, o.part === 'body', many && o.part === 'body')) {
-      const geo = lineGeometry(font, glyphs, size, layer.solid, order, BOLD[l.font] ?? 0, layer.paint);
+      const geo = lineGeometry(font, glyphs, size, layer.solid, order, BOLD[l.font] ?? 0, layer.paint, many && o.part === 'body');
       if (!geo) { layer.face.dispose(); layer.side.dispose(); continue; }
       const mesh = new THREE.Mesh(geo, [move(layer.face, l.idle, size, time, rise), move(layer.side, l.idle, size, time, rise)]);
       mesh.customDepthMaterial = depth; // the shadow comes up with them
       if (sample) fade(mesh, o.part === 'body' ? 0.75 : 0.55);
       if (sample || layer.noShadow || (many && o.part === 'body')) mesh.userData.noShadow = true;
       line.add(mesh);
+    }
+    if (glyphs.some((g) => isEmoji(g.ch))) {
+      const geo = lineGeometry(font, glyphs, size, { depth: o.depth * k }, order, 0, undefined, many && o.part === 'body', true);
+      if (geo) {
+        const mesh = new THREE.Mesh(geo, move(std('#ffffff', 0.4, { vertexColors: true }), l.idle, size, time, rise));
+        mesh.customDepthMaterial = depth;
+        if (many && o.part === 'body') mesh.userData.noShadow = true;
+        line.add(mesh);
+      }
     }
     order += glyphs.length;
     line.position.set(o.x - (spot?.x ?? 0), o.y - (spot?.y ?? 0), 0);

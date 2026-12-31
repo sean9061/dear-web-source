@@ -96,7 +96,7 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
       {onLeave && <EditButton label="もどる" onClick={onLeave} className="r-float absolute left-3 top-[calc(env(safe-area-inset-top)+10px)]" />}
       <div key={step} className="r-appear mx-auto flex min-h-[248px] w-full max-w-md shrink-0 flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+24px)]">
         {m && step === 'envelope' && <>
-          <h1 className="r-h text-center">{m.senderName ? `${m.senderName}さんから、お祝いです` : 'お祝いが届きました'}</h1>
+          <h1 className="r-h text-center">{m.senderName ? <><span className="inline-block">{m.senderName}さんから、</span><span className="inline-block">お祝いです</span></> : 'お祝いが届きました'}</h1>
           <button onClick={open} aria-label="封筒を開ける" className="mx-auto mt-auto flex cursor-pointer flex-col items-center px-8 pt-3 font-bold text-primary">
             <svg width="44" height="50" viewBox="0 0 44 50" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="r-swipe"><path d="M8 18L22 5l14 13" /><path d="M8 32l14-13 14 13" /><path d="M8 46l14-13 14 13" /></svg>
             <span className="mt-2 text-lg">上にスワイプして開く</span>

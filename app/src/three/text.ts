@@ -1,8 +1,10 @@
 // Outlines for the 3D letters. Only the characters a message uses are downloaded: public/glyphs has one file each
 // (Noto Sans CJK JP, scripts/build-glyphs.mjs), public/fonts3d the other typefaces, 32 neighbours per file
-// (scripts/build-lettering-fonts.mjs). What a typeface does not have is drawn in Noto.
+// (scripts/build-lettering-fonts.mjs). What a typeface does not have is drawn in Noto. Emoji: emoji.ts.
 import { Font, type FontData } from 'three/addons/loaders/FontLoader.js';
+import { countLetters, letters } from '@shared/emoji';
 import type { LetterFont } from '@shared/lettering';
+import { isEmoji, loadEmoji } from './emoji';
 
 type Meta = Omit<FontData, 'glyphs'> & { chars: string };
 let metaPromise: Promise<{ meta: Meta; have: Set<string> }> | null = null;
@@ -34,7 +36,8 @@ async function chosenGlyphs(font: LetterFont, text: string): Promise<Glyphs> {
   return out;
 }
 
-export async function loadFont(text: string, chosen: LetterFont = 'gothic'): Promise<Font> {
+export async function loadFont(all: string, chosen: LetterFont = 'gothic'): Promise<Font> {
+  const text = letters(all).filter((l) => !isEmoji(l)).join(''), emoji = loadEmoji(all);
   // a typeface that does not load is no reason to show nothing
   const own = chosen === 'gothic' ? {} : await chosenGlyphs(chosen, text.replace(/\n/g, '')).catch((): Glyphs => ({}));
   metaPromise ??= fetch('/glyphs/meta.json').then((r) => r.json()).then((meta: Meta) => ({ meta, have: new Set(meta.chars) }));
@@ -44,6 +47,7 @@ export async function loadFont(text: string, chosen: LetterFont = 'gothic'): Pro
     const r = await fetch(`/glyphs/${c.codePointAt(0)!.toString(16)}.json`);
     if (r.ok) glyphCache.set(c, await r.json());
   }));
+  await emoji;
   const { chars: _all, ...metrics } = meta;
   const glyphs: Record<string, unknown> = { ...own };
   for (const c of chars) if (glyphCache.has(c)) glyphs[c] = glyphCache.get(c);
@@ -55,7 +59,7 @@ export function splitLines(msg: string, max = 14, maxLines = 14): string[] {
   const out: string[] = [];
   for (const raw of msg.split('\n')) {
     let s = raw.trim();
-    while ([...s].length > max) { const a = [...s]; out.push(a.slice(0, max).join('')); s = a.slice(max).join(''); }
+    while (countLetters(s) > max) { const a = letters(s); out.push(a.slice(0, max).join('')); s = a.slice(max).join(''); }
     if (s) out.push(s);
   }
   return out.slice(0, maxLines);

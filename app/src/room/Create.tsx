@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useForm } from 'react-hook-form';
+import { countLetters, letters } from '@shared/emoji';
 import { presetById } from '@shared/presets';
 import { DESIGNS, photoSpot, startItems, startMotion, withPhotos } from '@shared/designs';
 import { isWords, MAX_PHOTOS, type Item } from '@shared/items';
@@ -139,16 +140,22 @@ export default function Create() {
   };
   showNow.current = show;
 
-  // S-04: characters we cannot draw in 3D (emoji etc.) are removed with a notice
-  const keepDrawable = (field: keyof FormValues) => ({
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      const bad = unsupportedChars(e.target.value);
-      if (bad.length) {
-        setValue(field, stripUnsupported(e.target.value));
-        tell(`「${bad.join('')}」は立体で出せないので外しました`);
-      }
-    },
-  });
+  // S-04: characters we cannot draw in 3D are removed with a notice, and so is what is too long. Counted here and not with
+  // maxLength, for which an emoji is 2 to 15 letters. While Japanese is being converted nothing is cut: that would break it.
+  const keepDrawable = (field: keyof FormValues, max: number) => {
+    const check = (value: string, converting: boolean) => {
+      const good = stripUnsupported(value), kept = converting || countLetters(good) <= max ? good : letters(good).slice(0, max).join('');
+      if (kept === value) return;
+      setValue(field, kept);
+      const bad = unsupportedChars(value).filter((l) => !stripUnsupported(l));
+      if (bad.length) tell(`「${bad.join('')}」は立体で出せないので外しました`);
+      else if (kept !== good) tell(`${max}文字までです`);
+    };
+    return {
+      ...register(field, { onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => check(e.target.value, !!(e.nativeEvent as InputEvent).isComposing) }),
+      onCompositionEnd: (e: React.CompositionEvent<HTMLInputElement | HTMLTextAreaElement>) => check(e.currentTarget.value, false),
+    };
+  };
 
   async function onPhotos(files: File[]) {
     if (!files.length) return;
@@ -272,7 +279,7 @@ export default function Create() {
         <div className={pane(NAME)}>
           <Ask>だれに送る？</Ask>
           <div className="flex items-center gap-3">
-            <input aria-label="相手の名前" className="r-name min-w-0" maxLength={LIMITS.recipientName} placeholder={NAME_EXAMPLE} autoComplete="off" enterKeyHint="next" onKeyDown={enterNext} {...register('recipientName', keepDrawable('recipientName'))} />
+            <input aria-label="相手の名前" className="r-name min-w-0" placeholder={NAME_EXAMPLE} autoComplete="off" enterKeyHint="next" onKeyDown={enterNext} {...keepDrawable('recipientName', LIMITS.recipientName)} />
             <span className="shrink-0 text-xl font-extrabold">{call}へ</span>
           </div>
           <div role="radiogroup" aria-label="名前のあとにつけるもの" className="flex gap-2.5">
@@ -283,11 +290,11 @@ export default function Create() {
         </div>
 
         <div className={pane(MESSAGE)}>
-          <div className="-mb-1 flex items-end justify-between gap-2"><Ask>メッセージを書こう</Ask><p className="ml-auto shrink-0 text-xs text-sub">あと{LIMITS.body - [...(v.body || '')].length}文字</p></div>
-          <textarea aria-label="メッセージ" className="r-field" rows={3} maxLength={LIMITS.body} placeholder={EXAMPLE[preset.scene]} {...register('body', keepDrawable('body'))} />
+          <div className="-mb-1 flex items-end justify-between gap-2"><Ask>メッセージを書こう</Ask><p className="ml-auto shrink-0 text-xs text-sub">あと{Math.max(0, LIMITS.body - countLetters(v.body || ''))}文字</p></div>
+          <textarea aria-label="メッセージ" className="r-field" rows={3} placeholder={EXAMPLE[preset.scene]} {...keepDrawable('body', LIMITS.body)} />
           <ErrorText>{errors.body?.message}</ErrorText>
           <label className="block text-[15px] font-bold">あなたの名前（なくてもOK）
-            <input className="r-field mt-1.5 font-normal" maxLength={LIMITS.senderName} placeholder={FROM_EXAMPLE} autoComplete="off" enterKeyHint="next" onKeyDown={enterNext} {...register('senderName', keepDrawable('senderName'))} />
+            <input className="r-field mt-1.5 font-normal" placeholder={FROM_EXAMPLE} autoComplete="off" enterKeyHint="next" onKeyDown={enterNext} {...keepDrawable('senderName', LIMITS.senderName)} />
           </label>
           <ErrorText>{errors.senderName?.message}</ErrorText>
         </div>
@@ -320,7 +327,7 @@ export default function Create() {
 
         {step === LETTERS && <div>
           <label className="flex items-center gap-3 text-[15px] font-bold"><span className="shrink-0">見出し</span>
-            <input className="r-field min-w-0 font-normal" maxLength={LETTER_LIMITS.title} placeholder={preset.title} autoComplete="off" {...register('title', keepDrawable('title'))} />
+            <input className="r-field min-w-0 font-normal" placeholder={preset.title} autoComplete="off" {...keepDrawable('title', LETTER_LIMITS.title)} />
           </label>
           <ErrorText>{errors.title?.message}</ErrorText>
         </div>}

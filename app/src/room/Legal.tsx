@@ -76,6 +76,7 @@ export function Terms() {
       <Part title="ソフトウェア">
         <p>画面のプログラムには、GPL-3.0で公開されているAlvaARを改造したものが入っています。画面のプログラムのソースコードも、同じGPL-3.0で公開しています。</p>
         <p><Out href={SOURCE_URL}>ソースコードを見る</Out></p>
+        <p>絵文字の形は、<Out href="https://github.com/jdecked/twemoji">Twemoji</Out>（Twitterほか、<Out href="https://creativecommons.org/licenses/by/4.0/deed.ja">CC BY 4.0</Out>）の絵を立体に変えたものです。</p>
       </Part>
       {CONTACT_URL && <Part title="問い合わせ先"><Contact /></Part>}
     </Page>

@@ -34,6 +34,7 @@ Sending and opening greetings needs a server that answers `/api/*` and `/p/*`; `
 ## What the license does not cover
 - The 3D models, pictures and the DeAR name and logo are separate works, not part of this program, and are not licensed here.
 - The letter shapes come from fonts under the SIL Open Font License 1.1.
+- The emoji shapes are made from [Twemoji](https://github.com/jdecked/twemoji) (CC BY 4.0) with `app/scripts/build-emoji.mjs`.
 
 ## Changes to AlvaAR
 Based on AlvaAR commit `7796af500ee92001ac2a9888363ff64d7a3bee75`, changed from December 2026. Changes are marked `webar:` in the code.
