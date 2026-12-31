@@ -63,4 +63,6 @@ export const PRESETS: Preset[] = [
 ];
 
 export const presetById = (id: string) => PRESETS.find((p) => p.id === id);
+/** What a greeting is called when it is handed over. */
+export const CARD: Record<Scene, string> = { newyear: '年賀状', birthday: 'バースデーカード', christmas: 'クリスマスカード' };
 export const presetsOf = (scene: Scene) => PRESETS.filter((p) => p.scene === scene);

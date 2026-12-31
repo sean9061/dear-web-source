@@ -44,7 +44,7 @@ export async function sendReport(token: string, reason: string, detail: string) 
 
 // Messages this device sent, with their edit tokens (to delete them from the top page).
 const SENT = 'webar.sent';
-export interface SentItem { token: string; editToken: string; recipientName: string; /** さん, ちゃん ... (さん if missing) */ call?: string; /** heading, to tell messages without a name apart */ title?: string; presetId: string; createdAt: number }
+export interface SentItem { token: string; editToken: string; recipientName: string; /** missing in what was sent before 2027 */ senderName?: string; /** さん, ちゃん ... (さん if missing) */ call?: string; /** heading, to tell messages without a name apart */ title?: string; presetId: string; createdAt: number }
 /** false: this browser keeps nothing, so the message cannot be deleted from here later. */
 export function rememberSent(item: SentItem): boolean {
   try { localStorage.setItem(SENT, JSON.stringify([item, ...listSent()].slice(0, 500))); return true; } catch { return false; }

@@ -107,7 +107,7 @@ const PHASE_TEXT: Record<ArPhase, string> = {
   aim: 'スマホを下げて、\nタイルの出ている所を映してください',
   ready: '置きたい所に丸を合わせて、タップしてください',
   lost: '見失いました。置いた辺りを映すと戻ります',
-  placed: '1本指で動かす、2本指で大きさと向きを変える',
+  placed: '近づいて、いろんな向きから見てみよう', // walking around it is what AR is for; what fingers can do is told once one has moved it
 };
 
 /** `onLeave`: the sender is trying it out and goes back to the preview. */
@@ -122,7 +122,8 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
   const [menu, setMenu] = useState(false);
   const capture = useCaptureFlow(m.token, m.presetId);
   const [clear, setClear] = useState(false); // it stands there and the hint has been read: nothing over the picture
-  useEffect(() => { setClear(false); if (phase !== 'placed' || hint) return; const t = setTimeout(() => setClear(true), 7000); return () => clearTimeout(t); }, [phase, hint]);
+  const told = useRef(false); // once is enough: not again when it was lost for a moment
+  useEffect(() => { setClear(phase === 'placed' && !hint && told.current); if (phase !== 'placed' || hint) return; const t = setTimeout(() => { told.current = true; setClear(true); }, 7000); return () => clearTimeout(t); }, [phase, hint]);
 
   useEffect(() => {
     let s: ArSession | null = null;
@@ -142,6 +143,12 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
             setHint(found ? 'タイルの出ている所をタップしてください' : '平らな所を探しています。\nスマホを左右に動かしてください');
             clearTimeout(hintTimer.current);
             hintTimer.current = window.setTimeout(() => setHint(''), 3000);
+          },
+          onDragged: () => {
+            told.current = true;
+            setHint('2本指で、大きさと向きも変えられます');
+            clearTimeout(hintTimer.current);
+            hintTimer.current = window.setTimeout(() => setHint(''), 4000);
           },
           onForgotten: () => {
             setHint('置いた場所を見失いました。\n机などを映して、もう一度置いてください');
@@ -227,7 +234,7 @@ export function View3DStage({ m, note, onCamera, onLeave }: { m: MessageView; no
   useEffect(() => { const t = setTimeout(() => setNoted(true), 7000); return () => clearTimeout(t); }, []);
   return (
     <main className="fixed inset-0 overflow-hidden" style={{ background: wallOf(m.presetId) }}>
-      <Viewer3D key={attempt} ref={viewer} className="absolute inset-0" presetId={m.presetId} content={presetContent(m)} wall={wallOf(m.presetId)} floor={FLOOR} onReady={() => setReady(true)}
+      <Viewer3D key={attempt} ref={viewer} className="absolute inset-0" presetId={m.presetId} content={presetContent(m)} wall={wallOf(m.presetId)} floor={FLOOR} clear={56} foot={176} onReady={() => setReady(true)}
         onError={(e) => { setBroken(true); track('error', m.token, { where: '3d', message: String(e).slice(0, 200) }); }} />
       {broken && ( // the greeting itself is here: it is read, if it cannot stand
         <div className="r-scroll absolute inset-x-0 bottom-[210px] top-0 px-5 pb-4 pt-[calc(env(safe-area-inset-top)+64px)]">

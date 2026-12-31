@@ -41,6 +41,8 @@ export interface ArCallbacks {
   onPlaced?(info: { how: string; count: number }): void;
   /** a tap could not place (not on the floor that was found) */
   onPlaceFailed?(floorFound: boolean): void;
+  /** a finger moved it for the first time */
+  onDragged?(): void;
   /** the map was thrown away: what was placed has no place any more */
   onForgotten?(): void;
   /** the camera stopped, or every frame fails: this session is over */
@@ -385,7 +387,7 @@ export class ArSession {
     const pts = new Map<number, { x: number; y: number }>();
     let downAt = 0, downPos = { x: 0, y: 0 }, moved = false;
     let pinch: { dist: number; angle: number; scale: number; quat: THREE.Quaternion } | null = null;
-    let drag: { offset: THREE.Vector3 } | null = null;
+    let drag: { offset: THREE.Vector3 } | null = null, dragged = false, pinched = false;
 
     const floorHit = (x: number, y: number) => {
       const rect = el.getBoundingClientRect();
@@ -413,6 +415,7 @@ export class ArSession {
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 10) moved = true;
       if (pinch && pts.size === 2) {
+        pinched = true;
         const t = two();
         this.holder.scale.setScalar(Math.min(pinch.scale * 6, Math.max(pinch.scale / 6, pinch.scale * (t.dist / pinch.dist))));
         // twist: turn around the preset's own up axis
@@ -429,6 +432,7 @@ export class ArSession {
       if (pts.size < 2) pinch = null;
       if (pts.size === 0) {
         if (!moved && performance.now() - downAt < 400 && !this.holder.visible && !this.placeAt(e.clientX, e.clientY)) this.cb.onPlaceFailed?.(this.floor.found);
+        if (this.dragging && !dragged && !pinched) { dragged = true; this.cb.onDragged?.(); }
         drag = null;
         this.dragging = false;
       }

@@ -17,6 +17,8 @@ const wordWidth = (h: number) => (WORD.box[2] / WORD.box[3]) * h;
 
 const mark = new Image();
 mark.src = '/mark.webp';
+/** The picture of the button, now or as soon as it is there. */
+export const whenMark = (use: (image: HTMLImageElement) => void) => { mark.decode().then(() => use(mark), () => {}); };
 
 /** The logo in the lower right corner of a picture that was taken. On the pale floor the button rises from the floor itself;
  *  a camera image is no surface for it, so there it gets one of its own, like the icon on a phone. */

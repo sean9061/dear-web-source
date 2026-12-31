@@ -104,7 +104,7 @@ function SentSheet({ item, onClose, onGone }: { item: SentItem; onClose: () => v
           <button className="r-btn r-main" onClick={remove}>削除する</button>
         </div>
       </> : (
-        <ShareLink token={item.token} to={to}>
+        <ShareLink token={item.token} to={to} from={item.senderName} presetId={item.presetId}>
           <Action icon="eye" label={'相手の画面\nを見る'} onClick={() => navigate(`/m/${item.token}`, { state: { own: true } })} />
           <Action icon="trash" label={'お祝いを\n削除する'} onClick={() => setAsking(true)} />
         </ShareLink>

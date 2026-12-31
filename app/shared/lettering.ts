@@ -100,3 +100,6 @@ export const SETS: { id: string; label: string; style: LetterStyle }[] = [
 export const oldLettering = (title: string): Lettering => ({ title, call: 'さん', ...PLAIN });
 /** 「さくらさん」; empty when the message has no name */
 export const called = (name: string, l?: { call?: string } | null) => (name ? name + (l?.call ?? 'さん') : '');
+
+/** 「ゆうとさん」: the sender, as they are spoken of. What already ends like that stays as it is. */
+export const sender = (name: string) => { const n = name.trim().replace(/より$/, ''); return !n || /(さん|ちゃん|くん|君|様|さま|先生)$/.test(n) ? n : `${n}さん`; };

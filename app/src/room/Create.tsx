@@ -14,6 +14,7 @@ import { CALLS, LETTER_LIMITS, type Lettering, type LetterStyle } from '@shared/
 import { LIMITS, messageInput, stripUnsupported, unsupportedChars, type MessageInput, type MessageView } from '@shared/message';
 import { partSpots, type Line } from '@/three/lettering';
 import { SAMPLE_PHOTO } from '@/three/presets/common';
+import { wordsDrop } from '@/three/lettering';
 import { Viewer3D, type Viewer3DHandle } from '@/three/Viewer3D';
 import { createMessage, rememberSent } from '@/lib/api';
 import { dropDraft, findDraft, saveDraft } from '@/lib/draft';
@@ -80,10 +81,11 @@ export default function Create() {
   const showNow = useRef<(l: Look) => void>(() => {});
   const arrange = useArrange(withPhotos(startItems(presetId), photos.length), kept?.items.filter((i) => i.k !== 'photo'));
   const samplePhoto = step === PHOTO && !photos.length && !(params.get('preview') && ready);
-  const inRoom = useMemo(() => {
+  const standing = useMemo(() => {
     const list = designed ? arrange.items : arrange.items.filter((i) => isWords(i.k) || i.k === 'photo');
     return samplePhoto ? [...list, { ...photoSpot(arrange.items, 0), id: SAMPLE_PHOTO }] : list;
   }, [designed, arrange.items, samplePhoto]);
+  const lowered = useRef({ of: standing, drop: 0, items: standing });
   const [fromAbove, setFromAbove] = useState(false);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -239,7 +241,7 @@ export default function Create() {
     setSubmitError('');
     try {
       const res = await createMessage(ready, photos);
-      const kept = rememberSent({ token: res.token, editToken: res.editToken, recipientName: ready.recipientName, call, title: ready.lettering?.title, presetId: preset.id, createdAt: Date.now() });
+      const kept = rememberSent({ token: res.token, editToken: res.editToken, recipientName: ready.recipientName, senderName: ready.senderName, call, title: ready.lettering?.title, presetId: preset.id, createdAt: Date.now() });
       track('create_complete', res.token, { preset: preset.id, photos: photos.length, named: !!ready.recipientName, parent: !!ready.parentToken, items: arrange.items.length, arranged: arrange.changed, enter: motion.enter, burst: motion.burst, air: motion.air, font: style.font, look: style.look, shape: style.shape, idle: style.idle });
       try { sessionStorage.removeItem(PARENT_KEY); } catch { /* ignore */ }
       dropDraft();
@@ -253,6 +255,11 @@ export default function Create() {
   };
   const draft: MessageView | null = ready && { token: '', presetId: preset.id, recipientName: ready.recipientName, body: ready.body, senderName: ready.senderName, colorTheme: ready.colorTheme, photos: photos.map((p, slot) => ({ slot, url: p.url, width: p.width, height: p.height })), items: ready.items ?? null, motion, lettering, expiresAt: 0 };
 
+  // until the design comes, the words stand lower: there is nothing below them (kept while it is the same list: a new one is shown anew)
+  const drop = designed ? 0 : wordsDrop(words);
+  if (lowered.current.of !== standing || lowered.current.drop !== drop) lowered.current = { of: standing, drop, items: drop ? standing.map((i) => ({ ...i, y: i.y - drop })) : standing };
+  const inRoom = lowered.current.items;
+
   const decorating = step === DECORATE && !looking;
   const pane = (i: number) => (step === i ? 'flex flex-col gap-3' : 'hidden');
   const enterNext = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); go(step + 1); } };
@@ -260,7 +267,7 @@ export default function Create() {
   return (
     <Shell>
       <div className={`relative w-full bg-cream md:h-auto md:flex-1 ${looking ? 'min-h-0 flex-1' : 'h-[40%] shrink-0 group-data-typing/shell:h-[31%] [@media(max-height:590px)]:h-[38%]'}`}>
-        {!over && <Viewer3D ref={viewer} className="absolute inset-0" presetId={preset.id} look={designed ? preset.id : ''} wall={wallOf(preset.id)} floor={FLOOR} clear={56} items={inRoom}
+        {!over && <Viewer3D ref={viewer} className="absolute inset-0" presetId={preset.id} look={designed ? preset.id : ''} wall={wallOf(preset.id)} floor={FLOOR} clear={56} side={looking ? 104 : 64} items={inRoom}
           edit={decorating ? { selected: arrange.selected, fromAbove, onSelect: arrange.select, onChange: arrange.change } : undefined}
           content={{ ...words, photoUrls: samplePhoto ? [SAMPLE_PHOTO] : photos.map((p) => p.url), motion: designed ? motion : NOT_YET }} />}
         {looking

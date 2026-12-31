@@ -56,7 +56,7 @@ export function Preview({ draft, viewer, token, changed, kept, busy, error, show
       {token ? (
         <>
           <h1 className="r-h text-center">{to ? `${to}に送ろう` : 'お祝いを送ろう'}</h1>
-          <ShareLink token={token} to={to}>
+          <ShareLink token={token} to={to} from={draft.senderName} presetId={draft.presetId}>
             <Action icon="eye" label={'相手の画面\nを見る'} onClick={() => onShow('see')} />
             <Action icon="plus" label={'もう1通\nつくる'} onClick={() => navigate('/')} />
           </ShareLink>

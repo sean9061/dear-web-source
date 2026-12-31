@@ -184,7 +184,7 @@ function createStage(el: HTMLElement) {
     setWords(...w: typeof words) { words = w; build(true); },
     setEnvelope(e: { to: string; from: string } | null) {
       if (env) { scene.remove(env.root); env.dispose(); env = null; }
-      if (e) { env = makeEnvelope(e.to, e.from); scene.add(env.root); }
+      if (e) { env = makeEnvelope(e.to, e.from, wake); scene.add(env.root); }
       wake();
     },
     pull(k: number, glide = false) { pullTo = k; if (!glide) pulled = k; wake(); },

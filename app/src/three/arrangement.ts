@@ -130,15 +130,12 @@ export function place(g: THREE.Object3D, i: Pick<Item, 'x' | 'y' | 'z' | 'r' | '
   g.scale.setScalar(i.s);
 }
 
-/** How much room a list needs, so that the view can step back far enough. Rough: from positions and typical sizes. */
-export function reach(items: Pick<Item, 'k' | 'x' | 'y' | 'z' | 's'>[], words = { half: 0.33, top: 0.8 }) {
-  let half = 0.5, top = 0.8;
-  for (const i of items) {
-    const w = isWords(i.k) ? words.half : extent(i.k).half, h = i.k === 'text' ? words.top : extent(i.k).height;
-    half = Math.max(half, (Math.abs(i.x) + w * i.s) * (1 + Math.max(0, i.z) * 0.6)); // nearer looks wider
-    top = Math.max(top, i.y + h * i.s);
-  }
-  return { half: half + 0.06, top };
+/** The corners of what a list fills, seen from the front, so that the view can be fitted around it. Rough: from positions and typical sizes. */
+export function corners(items: Pick<Item, 'k' | 'x' | 'y' | 'z' | 's'>[], words = { half: 0.33, top: 0.8 }): THREE.Vector3[] {
+  return items.flatMap((i) => {
+    const w = (isWords(i.k) ? words.half : extent(i.k).half) * i.s, h = (i.k === 'text' ? words.top : extent(i.k).height) * i.s;
+    return [-w, w].flatMap((x) => [0, h].map((y) => new THREE.Vector3(i.x + x, Math.max(0, i.y + y), i.z)));
+  });
 }
 
 /** Build a preset made of items, with its entrance and effects. */

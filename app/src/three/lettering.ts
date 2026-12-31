@@ -8,7 +8,7 @@ import { called, LETTER_COLORS, oldLettering, type LetterFont, type Lettering, t
 import { letters } from '@shared/emoji';
 import { emojiPlate, emojiSolid, EMOJI_WIDTH, isEmoji, type Solid as Ready } from './emoji';
 import type { Letters } from './motion';
-import { splitLines } from './text';
+import { lineWidth, splitLines } from './text';
 
 const PI = Math.PI;
 const EM = 100000 / 72 / 1000; // width of a full-size character for size 1
@@ -38,6 +38,9 @@ function lines(c: Words): Row[] {
   if (!lead) add('name', called(c.recipientName, l), 0.07, 0.018);
   for (const t of splitLines(c.body, perLine)) add('body', t, 0.032, 0.008);
   if (c.senderName) add('body', tate ? `${c.senderName}より` : `from ${c.senderName}`, 0.028, 0.006, true);
+  // a line that is too long makes the whole message smaller, not only itself
+  const body = out.filter((o) => o.part === 'body'), k = Math.min(1, ...body.filter((o) => !o.from).map((o) => o.max / (lineWidth(o.text) * o.size * EM)));
+  for (const o of body) { o.size *= k; o.depth *= k; }
 
   if (tate) {
     // columns from right to left
@@ -62,6 +65,11 @@ export function partSpots(c: Words): Partial<Record<Part, { x: number; y: number
     if (own.length) spots[part] = letteringOf(c).shape === 'tate' ? { x: (own[0].x + own.at(-1)!.x) / 2, y: 0.28 } : { x: 0, y: own.at(-1)!.y };
   }
   return spots;
+}
+/** How far the words can come down while nothing stands on the floor yet. */
+export function wordsDrop(c: Words) {
+  const all = lines(c);
+  return Math.min(0.3, Math.max(0, (letteringOf(c).shape === 'tate' ? 0.3 : all.at(-1)?.y ?? 0) - 0.12));
 }
 /** Rough half width and height of the words, for the camera. */
 export function wordsReach(c: Words) {

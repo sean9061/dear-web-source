@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { SERVICE_NAME } from '@/lib/brand';
 import { CONTACT_URL, OPERATOR, SOURCE_URL } from '@/lib/service';
 
-const MADE = '2026年12月29日', PRIVACY_CHANGED = '2026年12月31日';
+const MADE = '2026年12月29日', PRIVACY_CHANGED = '2027年1月1日';
 const Out = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer" className="r-text inline-flex items-center">{children}</a>;
 
 export function LegalLinks() {
@@ -76,7 +76,7 @@ export function Terms() {
       <Part title="ソフトウェア">
         <p>画面のプログラムには、GPL-3.0で公開されているAlvaARを改造したものが入っています。画面のプログラムのソースコードも、同じGPL-3.0で公開しています。</p>
         <p><Out href={SOURCE_URL}>ソースコードを見る</Out></p>
-        <p>絵文字の形は、<Out href="https://github.com/jdecked/twemoji">Twemoji</Out>（Twitterほか、<Out href="https://creativecommons.org/licenses/by/4.0/deed.ja">CC BY 4.0</Out>）の絵を立体に変えたものです。</p>
+        <p>絵文字の形は、<Out href="https://github.com/jdecked/twemoji">Twemoji</Out>（Twitterほか、<Out href="https://creativecommons.org/licenses/by/4.0/deed.ja">CC BY 4.0</Out>）の絵を立体に変えたものです。メッセージの改行には、<Out href="https://github.com/google/budoux">BudouX</Out>（Google、Apache-2.0）を使っています。</p>
       </Part>
       {CONTACT_URL && <Part title="問い合わせ先"><Contact /></Part>}
     </Page>
@@ -127,7 +127,7 @@ export function Privacy() {
           'Google Fonts: 画面の文字の表示。ページを開くと、IPアドレスなどがGoogleに伝わります',
           'Googleフォーム: 問い合わせの受け付け',
           'Googleドライブ: 使われ方を日ごとに合計した数の保存',
-          'LINE: 「LINEで送る」を押したときに、リンクと、相手の名前を入れた短い文をLINEに渡します',
+          'LINE: 「LINEで送る」を押したときに、リンクと、相手とあなたの名前を入れた短い文をLINEに渡します',
         ]} />
         <p>このほかには、法律で求められた場合を除き、本人の同意なく情報をほかの人や会社に渡しません。</p>
       </Part>

@@ -2,7 +2,8 @@
 // (Noto Sans CJK JP, scripts/build-glyphs.mjs), public/fonts3d the other typefaces, 32 neighbours per file
 // (scripts/build-lettering-fonts.mjs). What a typeface does not have is drawn in Noto. Emoji: emoji.ts.
 import { Font, type FontData } from 'three/addons/loaders/FontLoader.js';
-import { countLetters, letters } from '@shared/emoji';
+import { jaModel, Parser } from 'budoux';
+import { letters } from '@shared/emoji';
 import type { LetterFont } from '@shared/lettering';
 import { getFile } from '@/lib/load';
 import { isEmoji, loadEmoji } from './emoji';
@@ -55,13 +56,39 @@ export async function loadFont(all: string, chosen: LetterFont = 'gothic'): Prom
   return new Font({ ...metrics, glyphs } as unknown as FontData);
 }
 
-/** Break a message into lines of at most `max` characters, keeping the sender's own line breaks. */
+/** Break a message into lines of about `max` characters, keeping the sender's own line breaks. A line that is only a little too long
+    stays whole (its letters are made smaller, lettering.ts); a longer one is cut between phrases, into parts of about the same length. */
 export function splitLines(msg: string, max = 14, maxLines = 14): string[] {
+  const cap = max + Math.round(max / 5);
+  const out = msg.split('\n').flatMap((raw) => { const s = raw.trim(); return !s ? [] : lineWidth(s) <= cap ? [s] : evenly(phrases(s, max), cap); });
+  return out.length > maxLines && max < 40 ? splitLines(msg, max + 2, maxLines) : out.slice(0, maxLines); // nothing that was written may be missing
+}
+/** in full-size characters; Latin letters are about half as wide */
+export const lineWidth = (s: string) => letters(s).reduce((w, c) => w + (/^[ -~]$/.test(c) ? 0.56 : 1), 0);
+
+let parser: Parser | null = null;
+function phrases(s: string, max: number): string[] {
   const out: string[] = [];
-  for (const raw of msg.split('\n')) {
-    let s = raw.trim();
-    while (countLetters(s) > max) { const a = letters(s); out.push(a.slice(0, max).join('')); s = a.slice(max).join(''); }
-    if (s) out.push(s);
+  for (const p of (parser ??= new Parser(jaModel)).parse(s).flatMap((p) => p.split(/(?<= )/))) {
+    if (out.length && !/[\p{L}\p{N}]/u.test(p)) { out[out.length - 1] += p; continue; } // a mark or an emoji stays with the word before it
+    let rest = letters(p);
+    while (lineWidth(rest.join('')) > max) { let n = 1; while (lineWidth(rest.slice(0, n + 1).join('')) <= max) n++; out.push(rest.slice(0, n).join('')); rest = rest.slice(n); }
+    out.push(rest.join(''));
   }
-  return out.slice(0, maxLines);
+  return out;
+}
+/** Lines of about the same length, cut after a comma or a full stop where that is possible, and not more of them than it takes. */
+function evenly(parts: string[], cap: number): string[] {
+  const best: { cost: number; from: number }[] = [{ cost: 0, from: 0 }];
+  for (let i = 1; i <= parts.length; i++) {
+    for (let j = i - 1; j >= 0; j--) {
+      const line = parts.slice(j, i).join('').trim(), w = lineWidth(line);
+      if (w > cap && j < i - 1) break;
+      const cost = best[j].cost + 40 + (cap - w) ** 2 / 2 + (i === parts.length || /[。、！？!?.,…♪～〜]$/.test(line) ? 0 : 120);
+      if (!best[i] || cost < best[i].cost) best[i] = { cost, from: j };
+    }
+  }
+  const out: string[] = [];
+  for (let i = parts.length; i > 0; i = best[i].from) out.unshift(parts.slice(best[i].from, i).join('').trim());
+  return out.filter(Boolean);
 }

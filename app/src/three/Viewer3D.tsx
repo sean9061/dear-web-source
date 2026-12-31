@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { signPicture } from '@/lib/brand';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { startItems } from '@shared/designs';
-import { reach, type PlacedItem } from './arrangement';
+import { corners, type PlacedItem } from './arrangement';
 import { wordsReach } from './lettering';
 import { attachEditor, type ItemChange } from './editor';
 import { buildPreset, type BuiltPreset, type PresetContent } from './presets';
@@ -27,8 +27,11 @@ interface Props {
   /** colors of the room it stands in */
   wall: string;
   floor: string;
-  /** pixels at the top that buttons lie on: the message is fitted below them */
+  /** pixels at the top and the bottom that buttons lie on: the message is fitted between them. `side`: how wide the button in the
+      upper corner is; what is narrow enough may stand beside it */
   clear?: number;
+  side?: number;
+  foot?: number;
   /** the arrangement, while it is being made (otherwise `content.items`) */
   items?: PlacedItem[];
   /** let the items be moved with fingers */
@@ -44,12 +47,12 @@ interface View {
   aim(now?: boolean): void;
 }
 
-export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ presetId, look = presetId, content, className, wall, floor, clear = 0, items, edit, onReady, onError }, ref) {
+export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ presetId, look = presetId, content, className, wall, floor, clear = 0, side = 64, foot = 0, items, edit, onReady, onError }, ref) {
   const wrap = useRef<HTMLDivElement>(null);
   const state = useRef<View | null>(null);
   const photos = JSON.stringify(content.photoUrls);
-  const live = useRef({ presetId, look, items, edit, content, photos });
-  live.current = { presetId, look, items, edit, content, photos };
+  const live = useRef({ presetId, look, items, edit, content, photos, side, foot });
+  live.current = { presetId, look, items, edit, content, photos, side, foot };
 
   // renderer, once
   useEffect(() => {
@@ -74,22 +77,38 @@ export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ pr
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.update();
 
-    const inset = () => (el.clientHeight < 180 ? 0 : clear); // very low (while typing): use all of it
-    // where the camera should be: far enough for everything to fit, higher while arranging, from above on request
-    const restAngle = controls.getPolarAngle();
-    let glide: { dist: number; polar: number } | null = null;
-    const put = (dist: number, polar: number) => camera.position.copy(controls.target).add(new THREE.Vector3().setFromSphericalCoords(dist, polar, controls.getAzimuthalAngle()));
+    // where the camera should be: as near as everything fits; higher while arranging, from above on request
+    const restAngle = controls.getPolarAngle(), MARGIN = 14;
+    let shift = 0; // the picture is moved up by this many pixels, into the middle of the free part
+    let glide: { dist: number; polar: number; shift: number } | null = null;
+    const put = (dist: number, polar: number, up: number) => {
+      camera.position.copy(controls.target).add(new THREE.Vector3().setFromSphericalCoords(dist, polar, controls.getAzimuthalAngle()));
+      shift = up;
+      const w = el.clientWidth || 1, h = el.clientHeight || 1;
+      camera.setViewOffset(w, h, 0, shift, w, h);
+    };
+    /** The nearest place from which the front of everything is in the free part of the picture. */
+    const fit = (points: THREE.Vector3[]) => {
+      const w = el.clientWidth || 1, h = el.clientHeight || 1, f = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const cos = Math.cos(restAngle), sin = Math.sin(restAngle), low = h < 180; // very low (while typing): use all of it
+      const top = low || !clear ? MARGIN / 2 : MARGIN, bottom = h - (low ? MARGIN / 2 : MARGIN + live.current.foot);
+      for (let dist = 1; ; dist *= 1.02) {
+        const seen = points.map((p) => { const y = p.y - controls.target.y, k = f / (dist - y * cos - p.z * sin); return { x: Math.abs(p.x) * k, y: h / 2 - (y * sin - p.z * cos) * k }; });
+        const y0 = Math.min(...seen.map((p) => p.y)), y1 = Math.max(...seen.map((p) => p.y));
+        const fits = (from: number) => { const up = (y0 + y1) / 2 - (from + bottom) / 2; return y1 - y0 <= bottom - from && seen.every((p) => p.x <= w / 2 - MARGIN && (low || p.y - up >= clear || p.x <= w / 2 - live.current.side - 8)) ? { dist, up } : null; };
+        const found = fits(top) ?? fits(Math.max(top, low ? 0 : clear));
+        if (found || dist > 8) return found ?? { dist, up: 0 };
+      }
+    };
     const aim = (now = false) => {
       const { presetId: id, items: placed, edit: editing, content: c } = live.current;
-      const { half, top } = reach(placed ?? c.items ?? startItems(id), wordsReach({ title: '', ...c }));
-      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      const room = 1 - Math.min(0.4, inset() / (el.clientHeight || 1));
+      const h = el.clientHeight || 1, tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       // while arranging the view stays put, whatever is moved
-      const dist = editing ? Math.max(1.75, 0.8 / (tanV * camera.aspect)) : Math.max(1.55, Math.max(0.6, half) / (tanV * camera.aspect), (top - 0.28) / (tanV * room));
+      const { dist, up } = editing ? { dist: Math.max(1.75, 0.8 / (tanV * camera.aspect)), up: h < 180 ? 0 : -clear / 2 } : fit(corners(placed ?? c.items ?? startItems(id), wordsReach({ title: '', ...c })));
       const polar = !editing ? restAngle : editing.fromAbove ? 0.12 : 1.05;
       controls.minPolarAngle = editing ? 0.05 : Math.min(Math.PI * 0.3, controls.getPolarAngle()); // keep the wall in view
       controls.maxDistance = Math.max(3, dist * 1.6);
-      if (now) { glide = null; put(dist, polar); } else glide = { dist, polar };
+      if (now) { glide = null; put(dist, polar, up); } else glide = { dist, polar, shift: up };
     };
     const editor = attachEditor(el, camera, controls, () => state.current?.built?.arrange, {
       onSelect: (id) => live.current.edit?.onSelect(id),
@@ -103,9 +122,7 @@ export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ pr
       const w = el.clientWidth || 1, h = el.clientHeight || 1;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      camera.setViewOffset(w, h, 0, -inset() / 2, w, h);
-      camera.updateProjectionMatrix();
-      aim(true);
+      aim(true); // sets the projection, too
       renderer.render(scene, camera); // a canvas that changes its size is black until it is drawn again
     };
     const ro = new ResizeObserver(resize);
@@ -117,8 +134,8 @@ export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ pr
       if (glide) {
         const d = controls.getDistance(), p = controls.getPolarAngle();
         const k = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0.14;
-        put(d + (glide.dist - d) * k, p + (glide.polar - p) * k);
-        if (Math.abs(glide.dist - d) < 0.004 && Math.abs(glide.polar - p) < 0.004) { glide = null; if (!live.current.edit) controls.minPolarAngle = Math.PI * 0.3; }
+        put(d + (glide.dist - d) * k, p + (glide.polar - p) * k, shift + (glide.shift - shift) * k);
+        if (Math.abs(glide.dist - d) < 0.004 && Math.abs(glide.shift - shift) < 1 && Math.abs(glide.polar - p) < 0.004) { glide = null; if (!live.current.edit) controls.minPolarAngle = Math.PI * 0.3; }
       }
       controls.update();
       editor.update();
@@ -184,8 +201,8 @@ export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ pr
   const editing = !!edit;
   useEffect(() => { state.current?.editor.select(edit?.selected ?? null); }, [edit?.selected, items]);
   useEffect(() => { state.current?.aim(); }, [editing, edit?.fromAbove]);
-  // larger letters or another photo: step back a little
-  const size = JSON.stringify([content.lettering?.size, content.lettering?.shape, content.photoUrls?.length]);
+  // other words, larger letters or another photo: step back or come nearer
+  const size = JSON.stringify([wordsReach({ title: '', ...content }), content.photoUrls?.length]);
   useEffect(() => { if (!live.current.edit) state.current?.aim(); }, [size]);
 
   useImperativeHandle(ref, () => ({
