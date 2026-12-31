@@ -13,7 +13,7 @@ import { ArSession, type ArPhase } from '@/ar/ArSession';
 import { sendReport } from '@/lib/api';
 import { externalBrowserUrl } from '@/lib/env';
 import { flush, track as send, trackWait } from '@/lib/track';
-import { Sheet, Shutter, Tool } from './ui';
+import { Icon, Sheet, Shutter, Tool } from './ui';
 import { ArGuide } from './ArGuide';
 import { NextButton, NextPanel } from './Next';
 import { FLOOR, wallOf } from './walls';
@@ -83,9 +83,9 @@ function MenuSheet({ open, onClose, m }: { open: boolean; onClose: () => void; m
   );
 }
 
-/** What is seldom needed: the text to read, another browser, the report. Small, below the controls. */
-const MoreLink = ({ onClick, over = false }: { onClick: () => void; over?: boolean }) => (
-  <button type="button" onClick={onClick} className={`mx-auto block min-h-9 cursor-pointer px-3 text-xs font-bold underline underline-offset-4 ${over ? 'text-white [text-shadow:0_1px_3px_rgba(0,0,0,.7)]' : 'text-sub'}`}>メッセージを読む・通報する</button>
+/** What is seldom needed: the text to read, another browser, the report. In the corner, away from the controls. */
+const MoreButton = ({ onClick, over = false }: { onClick: () => void; over?: boolean }) => (
+  <button type="button" onClick={onClick} aria-label="メッセージを読む・通報する" className={`absolute right-3 top-[calc(env(safe-area-inset-top)+10px)] grid h-11 w-11 cursor-pointer place-items-center rounded-full ${over ? 'bg-black/45 text-white' : 'r-float'}`}><Icon name="more" size={26} /></button>
 );
 
 function presetContent(m: MessageView) {
@@ -100,8 +100,8 @@ export const prefetch = (m: MessageView) => loadModels(modelsIn(m.items ?? start
 // ---------- AR
 const PHASE_TEXT: Record<ArPhase, string> = {
   starting: '準備しています…',
-  searching: '床や机を映して、スマホをゆっくり左右に動かしてください',
-  aim: 'スマホを下げて、タイルの出ている床を映してください',
+  searching: '机などの平らな所を映して、\nスマホをゆっくり左右に動かしてください',
+  aim: 'スマホを下げて、\nタイルの出ている所を映してください',
   ready: '置きたい所に丸を合わせて、タップしてください',
   lost: '見失いました。置いた辺りを映すと戻ります',
   placed: '1本指で動かす、2本指で大きさと向きを変える',
@@ -136,7 +136,7 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
           },
           onPlaced: (i) => { setPlacedOnce(true); track('ar_placed', m.token, { how: i.how, n: i.count }); },
           onPlaceFailed: (found) => {
-            setHint(found ? 'タイルの出ている所をタップしてください' : 'まだ床を探しています。スマホを左右に動かしてください');
+            setHint(found ? 'タイルの出ている所をタップしてください' : '平らな所を探しています。\nスマホを左右に動かしてください');
             clearTimeout(hintTimer.current);
             hintTimer.current = window.setTimeout(() => setHint(''), 3000);
           },
@@ -176,8 +176,8 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
       <ArGuide phase={phase} />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/55 to-transparent" />
       {/* nothing to read at the top: Chrome on iPhone lays its "Camera access allowed" banner over the first 65 px */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-md pb-[calc(env(safe-area-inset-bottom)+10px)]">
-      <div className="mb-3 px-4"><p role="status" className={`${clear ? 'opacity-0' : ''} transition-opacity duration-500 mx-auto w-fit rounded-2xl bg-cream px-4 py-2.5 text-[15px] font-bold leading-snug [text-wrap:balance] [word-break:auto-phrase] text-ink`}>{hint || (phase === 'lost' && !placed ? '見失いました。さっき映した所をもう一度映してください' : PHASE_TEXT[phase])}</p></div>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-md pb-[calc(env(safe-area-inset-bottom)+18px)]">
+      <div className="mb-3 px-4"><p role="status" className={`${clear ? 'opacity-0' : ''} transition-opacity duration-500 mx-auto w-fit whitespace-pre-line rounded-2xl bg-cream px-4 py-2.5 text-[15px] font-bold leading-snug [text-wrap:balance] [word-break:auto-phrase] text-ink`}>{hint || (phase === 'lost' && !placed ? '見失いました。さっき映した所をもう一度映してください' : PHASE_TEXT[phase])}</p></div>
       <div className="pointer-events-auto grid grid-cols-[1fr_auto_1fr] items-center px-3">
         <div className="flex justify-start">
           <Tool over icon="move" label="置き直す" onClick={() => session.current?.unplace()} disabled={!placedOnce} />
@@ -186,8 +186,8 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
         <Shutter over onClick={async () => capture.show((await session.current?.capture()) ?? null)} />
         <div className="flex min-w-0 justify-end">{onLeave ? <Tool over icon="back" label="もどる" onClick={onLeave} /> : <NextButton over token={m.token} presetId={m.presetId} seen={placedOnce} />}</div>
       </div>
-      {!onLeave && <div className="pointer-events-auto mt-1.5"><MoreLink over onClick={() => setMenu(true)} /></div>}
       </div>
+      {!onLeave && <MoreButton over onClick={() => setMenu(true)} />}
       <MenuSheet open={menu} onClose={() => setMenu(false)} m={m} />
       {capture.sheet}
     </main>
@@ -208,7 +208,7 @@ export function View3DStage({ m, note, onCamera, onLeave }: { m: MessageView; no
     <main className="fixed inset-0 overflow-hidden" style={{ background: wallOf(m.presetId) }}>
       <Viewer3D ref={viewer} className="absolute inset-0" presetId={m.presetId} content={presetContent(m)} wall={wallOf(m.presetId)} floor={FLOOR} onReady={() => setReady(true)}
         onError={(e) => track('error', m.token, { where: '3d', message: String(e).slice(0, 200) })} />
-      <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md px-5 pb-[calc(env(safe-area-inset-bottom)+8px)]">
+      <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md px-5 pb-[calc(env(safe-area-inset-bottom)+20px)]">
         {note && !noted && <p role="status" className="mx-auto mb-4 w-fit rounded-2xl bg-cream px-4 py-2.5 text-[15px] font-bold leading-snug [text-wrap:balance] [word-break:auto-phrase]">{note}</p>}
         <div className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center">
           <div className="flex justify-start"><Tool icon="replay" label="もう一度" onClick={() => viewer.current?.replay()} /></div>
@@ -216,8 +216,8 @@ export function View3DStage({ m, note, onCamera, onLeave }: { m: MessageView; no
           <div className="flex min-w-0 justify-end">{onLeave ? <Tool icon="back" label="もどる" onClick={onLeave} /> : <NextButton token={m.token} presetId={m.presetId} seen={ready} />}</div>
         </div>
         <button className="r-btn r-main w-full" onClick={onCamera}>部屋に出してみる</button>
-        {!onLeave && <div className="mt-2"><MoreLink onClick={() => setMenu(true)} /></div>}
       </div>
+      {!onLeave && <MoreButton onClick={() => setMenu(true)} />}
       <MenuSheet open={menu} onClose={() => setMenu(false)} m={m} />
       {capture.sheet}
     </main>

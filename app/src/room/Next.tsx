@@ -29,14 +29,16 @@ const Hopping = ({ kinds, className }: { kinds: string[]; className: string }) =
   {kinds.map((k, i) => <span key={k} className="flex h-full min-w-0 flex-1 items-end justify-center"><img src={objectPicture(k)} alt="" width={200} height={200} className={`r-line-up w-auto max-w-none ${className}`} style={{ animationDelay: `${0.25 + i * 0.12}s` }} /></span>)}
 </>;
 
-/** Always beside the shutter. Some seconds after the message stands in the room its figure hops, once. */
+/** Always beside the shutter, as high as it: three figures standing on a button. Some seconds after the message stands in the room they
+ *  hop one after another, and again now and then. Red over the camera; beside the red button of the 3D screen it stays pale. */
 export function NextButton({ token, presetId, seen, over = false }: Props & { seen: boolean; over?: boolean }) {
   const scene = sceneOf(presetId), due = useNextDue(seen);
   return (
-    <Link to={nextLink(token, presetId)} onClick={() => track('create_own_click', token, { from: 'pill', hopped: due })}
-      aria-label="自分も作る" className={`r-press ml-3 flex h-[60px] min-w-0 max-w-[132px] flex-1 items-center justify-center gap-2 rounded-[20px] bg-cream p-1.5 text-ink ${over ? 'shadow-[0_4px_14px_rgb(0_0_0/.3)]' : 'r-up-sm'}`}>
-      <span className="flex h-full w-11 shrink-0 items-end max-[359px]:hidden justify-center rounded-[15px]" style={{ background: WALLS[scene] }}><img key={String(due)} src={objectPicture(FIGURES[scene][1])} alt="" width={200} height={200} className={`h-[52px] w-auto max-w-none ${due ? 'r-line-up' : ''}`} /></span>
-      <span className="flex-1 whitespace-nowrap text-[15px] font-extrabold leading-[1.3] max-[359px]:text-center">自分も<br />作る</span>
+    <Link to={nextLink(token, presetId)} onClick={() => track('create_own_click', token, { from: 'pill', hopped: due })} className="group ml-3 flex h-20 min-w-0 max-w-[140px] flex-1 flex-col justify-end">
+      <span aria-hidden className="relative z-10 -mb-[10px] flex justify-center">
+        {[0, 1, 2].map((i) => <img key={i} src={objectPicture(FIGURES[scene][i])} alt="" width={200} height={200} className={`-mx-[1.300vw] h-auto w-[clamp(40px,14vw,56px)] max-w-none drop-shadow-[0_1px_2px_rgb(0_0_0/.35)] ${due ? 'r-wave' : ''}`} style={{ animationDelay: `${i * 0.14}s` }} />)}
+      </span>
+      <span className={`r-btn !min-h-0 h-[42px] !px-0 !text-[clamp(12px,4vw,16px)] tracking-tight !font-extrabold ${over ? 'r-main [--hi:transparent] [--lo:rgb(0_0_0/.3)]' : 'r-plain'}`}>あなたも送ろう</span>
     </Link>
   );
 }

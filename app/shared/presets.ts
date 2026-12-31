@@ -36,6 +36,9 @@ const newyear = of('newyear'), christmas = of('christmas'), birthday = of('birth
  *  the entrance are in designs.ts. An id stays in messages that were sent: do not reuse or remove one. */
 export const PRESETS: Preset[] = [
   newyear('newyear-sheep', 'ひつじの年賀状', 'あけましておめでとう', 'red', 'pink', 'gold', 'blue', 'green'),
+  newyear('newyear-fude', '筆のたて書き', '謹賀新年', 'red', 'gold', 'purple', 'blue', 'green'),
+  newyear('newyear-tate', '親子ひつじ', '賀正', 'red', 'pink', 'gold', 'blue', 'green'),
+  newyear('newyear-kin', '金のたて書き', '迎春', 'gold', 'red', 'purple', 'blue', 'green'),
   newyear('newyear-fuji', '富士と初日の出', '謹賀新年', 'red', 'gold', 'blue', 'purple', 'green'),
   newyear('newyear-lucky', '福よこい', '開運招福', 'red', 'gold', 'purple', 'blue', 'green'),
   newyear('newyear-kotatsu', 'こたつでぬくぬく', 'あけおめ！', 'red', 'pink', 'green', 'blue', 'yellow'),

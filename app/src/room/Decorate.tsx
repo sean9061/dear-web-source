@@ -6,7 +6,7 @@ import { newId, withIds, withoutIds, type PlacedItem } from '@/three/arrangement
 import { objectColor } from '@/three/objects';
 import { wrapDeg } from '@/three/editor';
 import type { Part } from '@shared/lettering';
-import { Icon, SizeSlider, Slider } from './ui';
+import { Icon, Rail, SizeSlider, Slider } from './ui';
 import { objectPicture } from '@/look';
 
 const LABEL: Record<string, string> = { text: '文字', title: '見出し', name: '名前', body: 'メッセージ', photo: '写真' };
@@ -128,11 +128,11 @@ export function Decorate({ a, presetId, theme, spots, onLetters, onPhotos }: { a
   if (item) return <Inspector key={item.id} a={a} item={item} theme={theme} spots={spots} onLetters={onLetters} onPhotos={onPhotos} />;
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label="飾りの種類" className="sticky -top-4 z-10 -mx-5 -mt-4 flex gap-2.5 overflow-x-auto bg-cream px-5 pb-2 pt-4 [scrollbar-width:none] shrink-0">
+      <Rail label="飾りの種類" chosen={group} className="sticky -top-4 z-10 -mt-4 bg-cream" row="gap-2.5 pb-2 pt-4">
         {groupsOf(presetId).map((g) => (
           <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(g.id)} className="r-pick min-h-11 shrink-0 cursor-pointer rounded-full px-4 text-sm font-bold text-sub aria-pressed:text-primary">{g.label}</button>
         ))}
-      </div>
+      </Rail>
       <ul className="grid grid-cols-4 gap-3">
         {kindsIn(group).map((k) => (
           <li key={k.id}>

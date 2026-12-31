@@ -15,6 +15,10 @@ import { objectPicture } from '@/look';
 /** What stands on each button (public/objects). */
 const FIGURE: Record<Scene, string> = { newyear: 'sheep', birthday: 'bdcake', christmas: 'tree' };
 
+/** The words of the top page, by occasion: what the desk turns into, and what is made. */
+const OPENS: Record<Scene, string> = { newyear: 'お正月', birthday: 'パーティー', christmas: 'クリスマス' };
+const MAKE: Record<Scene, string> = { newyear: '年賀状', birthday: '誕生日カード', christmas: 'クリスマスカード' };
+
 export default function Home() {
   const [params] = useSearchParams();
   const scenes = SCENES.filter((s) => s.available);
@@ -29,12 +33,12 @@ export default function Home() {
 
   return (
     <main className="min-h-full pb-14">
-      <Parade scene={scene} className="h-[clamp(150px,calc(100svh-490px),44svh)]">
+      <Parade scene={scene} className="h-[clamp(150px,calc(100svh-520px),44svh)]">
         <p className="absolute left-4 top-[calc(env(safe-area-inset-top)+12px)] rounded-[17px] bg-cream py-2 pl-2 pr-3.5 shadow-[3px_4px_10px_rgb(39_35_71/.22)]"><Logo size={30} /></p>
       </Parade>
       <div className="pointer-events-none relative mx-auto max-w-md px-5 pt-[clamp(52px,10.5svh,92px)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
-        <h1 className="r-h r-over">{params.get('from') ? '次は、あなたがお祝いを送る番' : 'お祝いを、相手の部屋に出そう'}</h1>
-        <p className="r-over mt-1 text-[15px] font-bold">リンクを送るだけで、アプリなしで開けます。</p>
+        <h1 className="r-h r-over !text-[clamp(27px,8.4vw,34px)] !leading-[1.3]">{(params.get('from') ? ['今度は、', 'あなたから送ろう'] : ['ひらいたら、', `机の上が${OPENS[scene]}`]).map((t) => <span key={t} className="block whitespace-nowrap">{t}</span>)}</h1>
+        <p className="r-over mt-1.5 text-[clamp(14px,4vw,15px)] font-bold">{['ARのお祝いを、リンクで送れます。', '受け取る人は、アプリなしで見られます。'].map((t) => <span key={t} className="block">{t}</span>)}</p>
 
         <div data-stop role="radiogroup" aria-label="何のお祝いですか" className="mt-6 grid grid-cols-3 gap-3.5">
           {scenes.map((s) => {
@@ -50,11 +54,11 @@ export default function Home() {
             );
           })}
         </div>
-        <Link to={`/create/${presetsOf(scene)[0].id}`} className="r-btn r-main mt-5 w-full">{scenes.find((s) => s.id === scene)!.label}のお祝いをつくる</Link>
+        <Link to={`/create/${presetsOf(scene)[0].id}`} className="r-btn r-main mt-5 w-full">{MAKE[scene]}をつくる</Link>
 
         {sent.length > 0 && (
           <section className="mt-10">
-            <h2 className="mb-1 font-extrabold">この端末から送ったお祝い</h2>
+            <h2 className="mb-1 font-extrabold">送ったお祝い</h2>
             <ul className="mt-3 flex flex-col gap-4">
               {sent.slice(0, 5).map((s) => (
                 <li key={s.token}>

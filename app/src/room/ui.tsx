@@ -1,5 +1,5 @@
 // Small parts of the "room" look: icons, the bottom sheet, the round controls over the camera and the 3D view.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SERVICE_NAME } from '@/lib/brand';
 import { MARK_TILE, WORD } from '@/lib/logo';
@@ -8,12 +8,13 @@ import { MARK_TILE, WORD } from '@/lib/logo';
 export const Logo = ({ size }: { size: number }) => (
   <span role="img" aria-label={SERVICE_NAME} className="flex items-center" style={{ gap: size * 0.32 }}>
     <img src="/mark.webp" alt="" className="max-w-none" style={{ width: size / MARK_TILE, margin: (size - size / MARK_TILE) / 2 }} />
-    <svg viewBox={WORD.box.join(' ')} fill="none" stroke="currentColor" strokeWidth={WORD.pen} strokeLinecap="round" strokeLinejoin="round" className="block" style={{ height: size * 0.56 }}><path d={WORD.d} /></svg>
+    <svg viewBox={WORD.box.join(' ')} fill="none" stroke="currentColor" strokeWidth={WORD.pen} strokeLinecap="round" strokeLinejoin="round" overflow="visible" className="block" style={{ height: size * 0.56 }}><path d={WORD.d} /></svg>
   </span>
 );
 
 const PATHS = {
   back: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
   close: 'M6 6l12 12M18 6L6 18',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   copy: 'M9 9h10v11H9zM5 15V4h10',
@@ -23,6 +24,7 @@ const PATHS = {
   replay: 'M4.5 12a7.5 7.5 0 107.5-7.5H6.5M9.5 1.5l-3 3 3 3',
   room: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9',
   camera: 'M4 7.500h3.500L9 5h6l1.500 2.500H20V19H4zM12 16a3.200 3.200 0 100-6.400 3.200 3.200 0 000 6.400z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
   menu: 'M5 7h14M5 12h14M5 17h14',
   plus: 'M12 5v14M5 12h14',
   letters: 'M4 18.500L9.500 5l5.500 13.500M6 14h7M17 18.500v-7M14.800 11.500h4.400',
@@ -58,6 +60,38 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 export function Icon({ name, size = 22 }: { name: keyof typeof PATHS; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0"><path d={PATHS[name]} /></svg>;
+}
+
+/** A row that goes on sideways, as wide as the panel. On a side where there is more, the row fades and a button leads on. `chosen`: what is
+ *  chosen in it; it is brought into view when that changes. */
+export function Rail({ label, role = 'group', chosen, className = '', row, children }: { label: string; role?: 'group' | 'radiogroup'; chosen: string; /** around the row */ className?: string; row: string; children: ReactNode }) {
+  const el = useRef<HTMLDivElement>(null), seen = useRef(false);
+  const [more, setMore] = useState([false, false]);
+  const look = () => {
+    const r = el.current;
+    if (!r) return;
+    const left = r.scrollLeft > 12, right = r.scrollLeft < r.scrollWidth - r.clientWidth - 12;
+    setMore((m) => (m[0] === left && m[1] === right ? m : [left, right]));
+  };
+  useLayoutEffect(() => {
+    const r = el.current, on = r?.querySelector<HTMLElement>('[aria-checked=true], [aria-pressed=true]');
+    // half hidden, or under a button
+    if (r && on && (on.offsetLeft < r.scrollLeft + 44 || on.offsetLeft + on.offsetWidth > r.scrollLeft + r.clientWidth - 44)) r.scrollTo({ left: on.offsetLeft - (r.clientWidth - on.offsetWidth) / 2, behavior: seen.current ? 'smooth' : 'instant' });
+    seen.current = true;
+    look();
+  }, [chosen]);
+  useEffect(() => { const o = new ResizeObserver(look); o.observe(el.current!); return () => o.disconnect(); }, []);
+  const go = (way: number) => el.current?.scrollBy({ left: way * el.current.clientWidth * 0.7, behavior: 'smooth' });
+  return (
+    <div className={`-mx-5 shrink-0 ${className || 'relative'}`}>
+      <div ref={el} role={role} aria-label={label} onScroll={look} className={`relative flex overflow-x-auto px-5 [scrollbar-width:none] ${row}`}>{children}</div>
+      {[-1, 1].map((way, i) => (
+        <div key={way} aria-hidden className={`pointer-events-none absolute bottom-2 top-4 flex w-20 items-center from-cream from-35% to-transparent transition-opacity duration-200 ${i ? 'right-0 justify-end bg-gradient-to-l pr-2' : 'left-0 bg-gradient-to-r pl-2'} ${more[i] ? '' : 'opacity-0'}`}>
+          <button type="button" tabIndex={-1} disabled={!more[i]} onClick={() => go(way)} className={`r-float w-11 text-primary ${more[i] ? 'pointer-events-auto' : ''} ${i && more[1] && !more[0] ? 'r-nudge' : ''}`}><Icon name={i ? 'next' : 'back'} size={20} /></button>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {

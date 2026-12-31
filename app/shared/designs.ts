@@ -28,6 +28,40 @@ export const DESIGNS: Record<string, Design> = {
       at('pochi', 0.21, 0.25, -14, 0.6),
     ],
   },
+  // written from top to bottom, the heading at the right: the words are narrow and tall, so things stand at both sides and in front
+  'newyear-fude': {
+    letters: { ...PLAIN, font: 'fude', look: 'outline', shape: 'tate', thick: 0.8, size: sizes(2, 0.85, 1.2), color: { title: 'red', name: 'ink', body: 'ink' } }, motion: move('fall', 'none', 'petal'),
+    items: [
+      at('text', 0, -0.2, 0, 1.1),
+      at('sensu', 0.36, -0.12, -14, 1.35, { c: 'gold' }),
+      at('matsu', -0.38, -0.1, 14, 1.2),
+      at('kagami', 0.27, 0.12, -14, 1.15),
+      at('sheep', -0.2, 0.14, 22, 1.2),
+      at('koma', 0.05, 0.2, 0, 0.85),
+    ],
+  },
+  'newyear-tate': {
+    letters: { ...PLAIN, font: 'maru', look: 'outline', shape: 'tate', idle: 'float', thick: 1.3, size: sizes(2, 1, 1.25), color: { title: 'red', name: 'ink', body: 'ink' } }, motion: move('pop', 'cracker', 'confetti'),
+    items: [
+      at('text', 0, -0.2, 0, 1.1),
+      at('sheep', -0.33, 0.02, 24, 1.5),
+      at('lamb', -0.13, 0.18, 10, 1.15),
+      at('lamb', 0.09, 0.19, -14, 1.05),
+      at('kadomatsu', 0.37, -0.06, -14, 1.25),
+      at('mikan', 0.29, 0.17, -12, 0.95),
+    ],
+  },
+  'newyear-kin': {
+    letters: { ...PLAIN, font: 'mincho', look: 'metal', shape: 'tate', thick: 1.4, size: sizes(2, 0.95, 1.25), color: { title: 'gold', name: 'gold', body: 'white' } }, motion: move('grow', 'magic', 'star'),
+    items: [
+      at('text', 0, -0.2, 0, 1.1),
+      at('hinode', 0.35, -0.32, -10, 1.35, { y: 0.3 }),
+      at('ume', -0.4, -0.1, 14, 1.5, { c: 'white' }),
+      at('crane', -0.18, 0.12, 24, 1.15),
+      at('crane', 0.03, 0.2, -24, 0.85),
+      at('kozuchi', 0.28, 0.08, -16, 1.1),
+    ],
+  },
   'newyear-fuji': {
     letters: { ...PLAIN, font: 'fude', thick: 0.9, size: sizes(1.55, 1.2, 1.1), color: { title: 'red', name: 'ink', body: 'ink' } }, motion: move('grow', 'firework', 'petal'),
     items: [

@@ -86,6 +86,13 @@ p:not(.truncate) { text-wrap: pretty; word-break: auto-phrase; }
 @keyframes r-line-up { 0% { transform: scale(0); } 35% { transform: scale(.9, 1.15) translateY(-24%); } 60% { transform: scale(1.12, .86); } 80% { transform: scale(.97, 1.04); } }
 .r-line-up { transform-origin: bottom; animation: r-line-up .6s ease-out backwards; }
 
+@keyframes r-wave { 0%, 11%, 100% { transform: none; } 2% { transform: scale(1.1, .86); } 5% { transform: translateY(-34%) scale(.94, 1.08); } 8% { transform: scale(1.12, .86); } }
+.r-wave { transform-origin: bottom; animation: r-wave 6s ease-out infinite; }
+
+/* the button at the end of a row that goes on (Rail in ui.tsx): it points the way a few times */
+@keyframes r-nudge { 0%, 55%, 100% { transform: none; } 75% { transform: translateX(5px); } }
+.r-nudge { animation: r-nudge 1.4s ease-in-out .6s 4; }
+
 @keyframes r-appear { from { opacity: 0; transform: translateY(14px); } }
 .r-appear { animation: r-appear .45s .05s cubic-bezier(.2, .8, .2, 1) backwards; }
 .r-swipe path { animation: r-swipe 1.5s ease-in-out infinite; }

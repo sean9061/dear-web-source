@@ -104,7 +104,7 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
         </>}
         {m && step === 'explain' && <>
           <h1 className="r-h">あなたの部屋に出してみよう</h1>
-          <p className="mt-1">カメラで床か机を映します。<br />映像はどこにも送りません。</p>
+          <p className="mt-1">カメラで机などの平らな所を映します。<br />映像はどこにも送りません。</p>
           <button className="r-btn r-main mt-auto w-full" onClick={startCamera}>カメラをつかう</button>
           <button className="r-text mt-1 w-full" onClick={() => { track('ar_level', token, { level: '3d', chosen: true }); setStep('3d'); }}>カメラなしで見る</button>
         </>}

@@ -1,4 +1,4 @@
-// What to do next in AR, drawn over the camera picture: move the phone, point it at the floor, tap the ring.
+// What to do next in AR, drawn over the camera picture: move the phone, point it at the desk, tap the ring.
 import { AIM_Y, type ArPhase } from '@/ar/ArSession';
 
 const INK = '#272347';
@@ -24,7 +24,7 @@ function PhoneInHand({ how }: { how: 'sweep' | 'down' }) {
           <g className={how === 'sweep' ? 'ar-view' : 'ar-view-down'}>
             <rect x="20" y="-70" width="220" height="158" fill="#8fc6ee" />
             <rect x="20" y="84" width="220" height="170" fill="#d9c3a5" />
-            <rect x="52" y="34" width="34" height="50" rx="3" fill="#6ea9d6" /><rect x="176" y="58" width="42" height="26" rx="5" fill="#f3f1fa" />
+            <rect x="52" y="34" width="34" height="50" rx="3" fill="#6ea9d6" /><path d="M157 66h6a5.500 5.500 0 010 13h-6" fill="none" stroke="#f3f1fa" strokeWidth="4" /><path d="M134 60h24v24a7 7 0 01-7 7h-10a7 7 0 01-7-7z" fill="#f3f1fa" />
             {[0, 1, 2, 3, 4, 5].map((c) => [0, 1, 2].map((r) => {
               const y = [96, 114, 137][r], h = [14, 18, 23][r], x = (yy: number, u: number) => 130 + (u - 3) * (16 + (yy - 84) * 0.28);
               const p = 1.6;
@@ -59,7 +59,7 @@ function TapHere() {
 export function ArGuide({ phase }: { phase: ArPhase }) {
   return (
     <div className="pointer-events-none absolute inset-0">
-      {(phase === 'searching' || phase === 'aim') && <div className="absolute inset-x-0 top-[max(76px,15%)] flex justify-center drop-shadow-[0_6px_18px_rgb(0_0_0/.35)]"><PhoneInHand how={phase === 'aim' ? 'down' : 'sweep'} /></div>}
+      {(phase === 'searching' || phase === 'aim') && <div className="absolute inset-x-0 top-[max(76px,15%)] flex justify-center"><PhoneInHand how={phase === 'aim' ? 'down' : 'sweep'} /></div>}
       {phase === 'ready' && <TapHere />}
     </div>
   );

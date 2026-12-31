@@ -1,7 +1,7 @@
 // The 文字 step: how the 3D letters look. The words themselves are written in the 名前 and メッセージ steps.
 import { useState } from 'react';
 import { FONTS, IDLES, LETTER_COLORS, LETTER_LIMITS as L, LOOKS, PARTS, SETS, SHAPES, type LetterStyle, type Part } from '@shared/lettering';
-import { Choices, Slider, SizeSlider, type IconName } from './ui';
+import { Choices, Rail, Slider, SizeSlider, type IconName } from './ui';
 
 const PAGES = [['set', 'おすすめ'], ['font', '書体'], ['look', '質感'], ['shape', '並べ方'], ['color', '色と大きさ'], ['idle', 'ゆらす']] as const;
 const SHAPE_ICON: Record<string, IconName> = { straight: 'menu', arc: 'arc', wave: 'wave', slope: 'slope', round: 'round', tate: 'tate' };
@@ -17,11 +17,11 @@ export function LetterPicker({ value: v, theme, onChange, onApart, named }: { va
   const colors = [{ id: undefined, label: 'おまかせ', color: part === lead ? theme : '#ffffff' }, ...LETTER_COLORS];
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label="変えるところ" className="sticky -top-4 z-10 -mx-5 -mt-4 flex gap-2.5 overflow-x-auto bg-cream px-5 pb-2 pt-4 [scrollbar-width:none] shrink-0">
+      <Rail label="変えるところ" chosen={page} className="sticky -top-4 z-10 -mt-4 bg-cream" row="gap-2.5 pb-2 pt-4">
         {PAGES.map(([id, label]) => (
           <button key={id} type="button" aria-pressed={page === id} onClick={() => setPage(id)} className="r-pick min-h-11 shrink-0 cursor-pointer rounded-full px-4 text-sm font-bold text-sub aria-pressed:text-primary">{label}</button>
         ))}
-      </div>
+      </Rail>
 
       {page === 'set' && <Choices label="おすすめ" list={SETS} value={SETS.find((s) => same(s.style, v))?.id} onPick={(id) => onChange(SETS.find((s) => s.id === id)!.style)} cols="grid-cols-4 gap-3" picture={picture('set')} />}
       {page === 'font' && <Choices label="書体" list={FONTS} value={v.font} onPick={(font) => onChange({ ...v, font })} cols="grid-cols-4 gap-3" picture={picture('font')} />}

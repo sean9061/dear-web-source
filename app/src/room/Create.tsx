@@ -23,7 +23,7 @@ import { Shell } from './Shell';
 import { EditButton, ErrorText, Icon } from './ui';
 import { FLOOR, wallOf } from './walls';
 import { Decorate, useArrange } from './Decorate';
-import { DesignPicker, FINE } from './DesignPicker';
+import { DesignPicker, FINE, FineRow } from './DesignPicker';
 import { LetterPicker } from './LetterPicker';
 import { MotionPicker } from './MotionPicker';
 import { Preview } from './Preview';
@@ -42,6 +42,11 @@ const EXAMPLE: Record<string, string> = {
   birthday: 'お誕生日おめでとう！\n素敵な一年になりますように',
   newyear: '昨年はありがとう\n今年もよろしくね',
 };
+
+/** What to do in a step: short, and never in polite form. Gone while the keyboard is up: the field needs the room. */
+const Ask = ({ children, more }: { children: string; more?: string }) => (
+  <div className="group-data-typing/shell:hidden"><h1 className="text-xl font-extrabold leading-snug">{children}</h1>{more && <p className="mt-0.5 text-sm text-sub">{more}</p>}</div>
+);
 
 export default function Create() {
   const { presetId: opened = '' } = useParams();
@@ -232,7 +237,7 @@ export default function Create() {
 
   return (
     <Shell>
-      <div className={`relative w-full bg-cream md:h-auto md:flex-1 ${looking ? 'min-h-0 flex-1' : 'h-[40%] shrink-0 group-data-typing/shell:h-[31%]'}`}>
+      <div className={`relative w-full bg-cream md:h-auto md:flex-1 ${looking ? 'min-h-0 flex-1' : 'h-[40%] shrink-0 group-data-typing/shell:h-[31%] [@media(max-height:590px)]:h-[38%]'}`}>
         {!over && <Viewer3D ref={viewer} className="absolute inset-0" presetId={preset.id} look={designed ? preset.id : ''} wall={wallOf(preset.id)} floor={FLOOR} clear={56} items={inRoom}
           edit={decorating ? { selected: arrange.selected, fromAbove, onSelect: arrange.select, onChange: arrange.change } : undefined}
           content={{ ...words, photoUrls: samplePhoto ? [SAMPLE_PHOTO] : photos.map((p) => p.url), motion: designed ? motion : NOT_YET }} />}
@@ -263,8 +268,9 @@ export default function Create() {
           </div>
         </nav>
 
-        <div ref={panel} className="r-scroll flex min-h-0 flex-1 flex-col gap-5 px-5 pb-7 pt-4">
+        <div ref={panel} className={`r-scroll flex min-h-0 flex-1 flex-col gap-5 px-5 ${step === DESIGN ? 'pb-2 pt-3 ![mask-image:none]' : 'pb-7 pt-4'}`}>{/* the design step fits without scrolling, so nothing fades out there */}
         <div className={pane(NAME)}>
+          <Ask>だれに送る？</Ask>
           <div className="flex items-center gap-3">
             <input aria-label="相手の名前" className="r-name min-w-0" maxLength={LIMITS.recipientName} placeholder={NAME_EXAMPLE} autoComplete="off" enterKeyHint="next" onKeyDown={enterNext} {...register('recipientName', keepDrawable('recipientName'))} />
             <span className="shrink-0 text-xl font-extrabold">{call}へ</span>
@@ -272,21 +278,22 @@ export default function Create() {
           <div role="radiogroup" aria-label="名前のあとにつけるもの" className="flex gap-2.5">
             {CALLS.map((c) => <button key={c} type="button" role="radio" aria-checked={call === c} onClick={() => setCall(c)} className={`${call === c ? 'r-down text-primary' : 'r-up-sm text-sub'} min-h-11 flex-1 cursor-pointer whitespace-nowrap rounded-xl text-sm font-bold`}>{c || 'なし'}</button>)}
           </div>
-          <p className="text-sm text-sub">名前は、なくても送れます。みんなに同じお祝いを送るときに。</p>
+          <p className="text-sm text-sub">みんなに送るなら、名前なしでもOK。</p>
           <ErrorText>{errors.recipientName?.message}</ErrorText>
         </div>
 
         <div className={pane(MESSAGE)}>
+          <div className="-mb-1 flex items-end justify-between gap-2"><Ask>メッセージを書こう</Ask><p className="ml-auto shrink-0 text-xs text-sub">あと{LIMITS.body - [...(v.body || '')].length}文字</p></div>
           <textarea aria-label="メッセージ" className="r-field" rows={3} maxLength={LIMITS.body} placeholder={EXAMPLE[preset.scene]} {...register('body', keepDrawable('body'))} />
-          <p className="-mt-2 text-right text-sm text-sub">あと{LIMITS.body - [...(v.body || '')].length}文字</p>
           <ErrorText>{errors.body?.message}</ErrorText>
-          <label className="block text-[15px] font-bold">あなたの名前（なくても送れます）
+          <label className="block text-[15px] font-bold">あなたの名前（なくてもOK）
             <input className="r-field mt-1.5 font-normal" maxLength={LIMITS.senderName} placeholder={FROM_EXAMPLE} autoComplete="off" enterKeyHint="next" onKeyDown={enterNext} {...register('senderName', keepDrawable('senderName'))} />
           </label>
           <ErrorText>{errors.senderName?.message}</ErrorText>
         </div>
 
         <div className={pane(PHOTO)}>
+          <Ask more={`${MAX_PHOTOS}枚まで、文字のそばに浮かぶ。`}>写真を飾ろう</Ask>
           <div className="grid grid-cols-3 gap-4">
             {Array.from({ length: MAX_PHOTOS }, (_, i) => {
               const p = photos[i];
@@ -301,11 +308,15 @@ export default function Create() {
             })}
           </div>
           <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => onPhotos([...(e.target.files ?? [])])} />
-          <p role="status" className="text-sm text-sub">{photoBusy ? '写真を確認しています…' : `${MAX_PHOTOS}枚まで、正方形に切り抜いて浮かべます。写真は30日で消えます。`}</p>
+          <p role="status" className="text-sm text-sub">{photoBusy ? '写真を確認しています…' : '正方形に切り抜いて、30日で消去。'}</p>
           <ErrorText>{photoError}</ErrorText>
         </div>
 
-        {step === DESIGN && <DesignPicker preset={preset} color={theme.id} edited={edited} onPick={pickDesign} onColor={(id) => setValue('colorTheme', id)} onFine={(i) => go(LETTERS + i)} />}
+        {step === DESIGN && <div className="-mb-2 flex items-center justify-between gap-3 [@media(max-height:590px)]:hidden">
+          <Ask>デザインを選ぼう</Ask>
+          {edited && <button type="button" onClick={() => pickDesign(preset.id)} className="r-text -my-2 shrink-0 !text-[13px] text-sub">最初に戻す</button>}
+        </div>}
+        {step === DESIGN && <DesignPicker preset={preset} color={theme.id} onPick={pickDesign} onColor={(id) => setValue('colorTheme', id)} />}
 
         {step === LETTERS && <div>
           <label className="flex items-center gap-3 text-[15px] font-bold"><span className="shrink-0">見出し</span>
@@ -321,6 +332,7 @@ export default function Create() {
 
         </div>
 
+        {step === DESIGN && <div className="relative z-20 shrink-0 px-5 pb-2 pt-1"><FineRow onFine={(i) => go(LETTERS + i)} /></div>}
         <div className="relative z-20 flex shrink-0 gap-3 px-5 pb-[calc(env(safe-area-inset-bottom)+14px)] pt-2">
           {(notice || submitError) && <div className="absolute inset-x-5 bottom-full mb-1 flex items-center gap-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] font-bold text-white"><p role={submitError ? 'alert' : 'status'} className="min-w-0 flex-1">{submitError || notice?.text}</p>{!submitError && notice?.undo && <button type="button" onClick={notice.undo} className="-my-1 min-h-11 shrink-0 cursor-pointer whitespace-nowrap underline underline-offset-4">元に戻す</button>}</div>}
           {step < DESIGN ? <>
