@@ -66,9 +66,16 @@ export const SAMPLE_PHOTO = 'sample';
 export function loadPhoto(src: string, color: string): Promise<THREE.Texture> {
   if (src === SAMPLE_PHOTO) return Promise.resolve(placeholderPhoto(color));
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(placeholderPhoto(color)), 8000);
-    new THREE.TextureLoader().load(src, (t) => { clearTimeout(timer); t.colorSpace = THREE.SRGBColorSpace; resolve(t); },
-      undefined, () => { clearTimeout(timer); resolve(placeholderPhoto(color)); });
+    let stand: THREE.Texture | null = null; // shown after 8 seconds; the photo takes its place when it does come
+    const wait = () => { stand ??= placeholderPhoto(color); resolve(stand); };
+    const timer = setTimeout(wait, 8000);
+    const ask = (left: number) => new THREE.TextureLoader().load(src, (t) => {
+      clearTimeout(timer);
+      if (stand) { stand.dispose(); stand.image = t.image; stand.needsUpdate = true; return; } // disposed first: the size on the GPU is fixed
+      t.colorSpace = THREE.SRGBColorSpace;
+      resolve(t);
+    }, undefined, () => { if (left) setTimeout(() => ask(left - 1), 3000); else { clearTimeout(timer); wait(); } });
+    ask(src.startsWith('blob:') ? 0 : 4);
   });
 }
 

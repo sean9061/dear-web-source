@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { SERVICE_NAME } from '@/lib/brand';
 import { CONTACT_URL, OPERATOR, SOURCE_URL } from '@/lib/service';
 
-const MADE = '2026年12月29日', PRIVACY_CHANGED = '2026年12月30日';
+const MADE = '2026年12月29日', PRIVACY_CHANGED = '2026年12月31日';
 const Out = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer" className="r-text inline-flex items-center">{children}</a>;
 
 export function LegalLinks() {
@@ -127,7 +127,7 @@ export function Privacy() {
           'Google Fonts: 画面の文字の表示。ページを開くと、IPアドレスなどがGoogleに伝わります',
           'Googleフォーム: 問い合わせの受け付け',
           'Googleドライブ: 使われ方を日ごとに合計した数の保存',
-          'LINE: 「LINEで送る」を押したときに、リンクと短い文をLINEに渡します',
+          'LINE: 「LINEで送る」を押したときに、リンクと、相手の名前を入れた短い文をLINEに渡します',
         ]} />
         <p>このほかには、法律で求められた場合を除き、本人の同意なく情報をほかの人や会社に渡しません。</p>
       </Part>

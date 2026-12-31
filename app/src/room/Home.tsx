@@ -20,16 +20,19 @@ const OPENS: Record<Scene, string> = { newyear: 'お正月', birthday: 'パー�
 const MAKE: Record<Scene, string> = { newyear: '年賀状', birthday: '誕生日カード', christmas: 'クリスマスカード' };
 
 export default function Home() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const [from] = useState(() => params.get('from')); // arrived from a received message
   const scenes = SCENES.filter((s) => s.available);
   const [scene, setScene] = useState(scenes.find((s) => s.id === params.get('for'))?.id ?? scenes[0].id); // from a received message: the same occasion
   const [sent, setSent] = useState(listSent);
+  const [all, setAll] = useState(false);
   const [picked, setPicked] = useState<SentItem | null>(null);
 
   useEffect(() => {
-    const from = params.get('from');
-    if (from) try { sessionStorage.setItem(PARENT_KEY, from); } catch { /* ignore */ }
-  }, [params]);
+    // out of the address: whoever is given it could open the greeting this visitor received
+    if (params.has('from')) setParams((p) => { p.delete('from'); return p; }, { replace: true });
+    if (from && /^[A-Za-z0-9_-]{16,64}$/.test(from)) try { sessionStorage.setItem(PARENT_KEY, from); } catch { /* ignore */ }
+  }, [params, setParams, from]);
 
   return (
     <main className="min-h-full pb-14">
@@ -37,7 +40,7 @@ export default function Home() {
         <p className="absolute left-4 top-[calc(env(safe-area-inset-top)+12px)] rounded-[17px] bg-cream py-2 pl-2 pr-3.5 shadow-[3px_4px_10px_rgb(39_35_71/.22)]"><Logo size={30} /></p>
       </Parade>
       <div className="pointer-events-none relative mx-auto max-w-md px-5 pt-[clamp(52px,10.5svh,92px)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
-        <h1 className="r-h r-over !text-[clamp(27px,8.4vw,34px)] !leading-[1.3]">{(params.get('from') ? ['今度は、', 'あなたから送ろう'] : ['ひらいたら、', `机の上が${OPENS[scene]}`]).map((t) => <span key={t} className="block whitespace-nowrap">{t}</span>)}</h1>
+        <h1 className="r-h r-over !text-[clamp(27px,8.4vw,34px)] !leading-[1.3]">{(from ? ['今度は、', 'あなたから送ろう'] : ['ひらいたら、', `机の上が${OPENS[scene]}`]).map((t) => <span key={t} className="block whitespace-nowrap">{t}</span>)}</h1>
         <p className="r-over mt-1.5 text-[clamp(14px,4vw,15px)] font-bold">{['ARのお祝いを、リンクで送れます。', '受け取る人は、アプリなしで見られます。'].map((t) => <span key={t} className="block">{t}</span>)}</p>
 
         <div data-stop role="radiogroup" aria-label="何のお祝いですか" className="mt-6 grid grid-cols-3 gap-3.5">
@@ -60,7 +63,7 @@ export default function Home() {
           <section className="mt-10">
             <h2 className="mb-1 font-extrabold">送ったお祝い</h2>
             <ul className="mt-3 flex flex-col gap-4">
-              {sent.slice(0, 5).map((s) => (
+              {sent.slice(0, all ? undefined : 5).map((s) => (
                 <li key={s.token}>
                   <button type="button" onClick={() => setPicked(s)} className="r-up-sm r-press flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4">
                     <span className="truncate font-bold">{s.recipientName ? `${called(s.recipientName, s)}へ` : s.title || 'お祝い'}</span>
@@ -69,6 +72,7 @@ export default function Home() {
                 </li>
               ))}
             </ul>
+            {!all && sent.length > 5 && <button type="button" onClick={() => setAll(true)} className="r-text mt-3 w-full">ほかの{sent.length - 5}通も見る</button>}
           </section>
         )}
         <footer className="mt-12"><LegalLinks /></footer>

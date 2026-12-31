@@ -1,6 +1,7 @@
 // The stage at the top of each page: a colored wall and a floor that continues into the page.
 // Words stand on the floor as solid letters. They fall into place once, and hop when touched.
 // With `envelope`, an envelope floats there instead of words; `pull` opens it as far as the finger has moved.
+import { getFile } from '@/lib/load';
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import * as THREE from 'three';
 import { Font, type FontData } from 'three/addons/loaders/FontLoader.js';
@@ -18,7 +19,7 @@ const HORIZON = 0.5 + Math.tan(Math.atan(CAM_Y / (CAM_Z - WALL_Z)) - Math.atan((
 const VISIBLE_H = 2 * Math.hypot(CAM_Z, CAM_Y - LOOK_Y) * tanHalf;
 
 let displayFont: Promise<Font> | null = null;
-const loadDisplayFont = () => (displayFont ??= fetch('/glyphs-stage/font.json').then((r) => r.json()).then((j: FontData) => new Font(j)));
+const loadDisplayFont = () => (displayFont ??= getFile<FontData>('/glyphs-stage/font.json').then((j) => new Font(j)).catch((e) => { displayFont = null; throw e; }));
 
 export interface StageProps {
   wall: string;

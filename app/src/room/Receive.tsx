@@ -69,24 +69,33 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
     onPointerCancel: () => { from.current = null; stage.current?.pull(0, true); },
   };
 
+  // the camera may open late: after a second tap, after 「カメラなしで見る」, or after the page was left
+  const wanted = useRef(0), [opening, setOpening] = useState(false);
+  useEffect(() => () => { wanted.current = -1; }, []);
+  const stopCamera = () => { arStream.current?.stream.getTracks().forEach((t) => t.stop()); arStream.current = null; };
   async function startCamera() {
+    if (opening) return;
+    const mine = ++wanted.current;
+    setOpening(true);
     try {
       const camera = await openCamera();
+      if (mine !== wanted.current) { camera.stream.getTracks().forEach((t) => t.stop()); return; }
       track('camera_allow', token, { sensor: camera.useSensor });
       track('ar_level', token, { level: 'slam' });
       arStream.current = camera;
       setStep('ar');
     } catch (e) {
+      if (mine !== wanted.current) return;
       track('camera_deny', token, { error: e instanceof Error ? e.name : String(e) });
       track('ar_level', token, { level: '3d' });
       setCameraNote(device.inApp ? 'カメラを使えませんでした。Safari や Chrome で開くと、部屋に飾れることがあります。' : 'カメラを使えなかったので、画面の中で表示しています。');
       setStep('3d');
-    }
+    } finally { setOpening(false); }
   }
 
   const wall = m ? wallOf(m.presetId) : WALLS.plain;
   const empty = <div className="fixed inset-0" style={{ background: wall }} />;
-  if (m && step === 'ar' && arStream.current) return <Suspense fallback={empty}><ArStage m={m} stream={arStream.current.stream} useSensor={arStream.current.useSensor} onFallback={(note) => { setCameraNote(note); setStep('3d'); }} onLeave={onLeave} /></Suspense>;
+  if (m && step === 'ar' && arStream.current) return <Suspense fallback={empty}><ArStage m={m} stream={arStream.current.stream} useSensor={arStream.current.useSensor} onFallback={(note) => { stopCamera(); setCameraNote(note); setStep('3d'); }} onLeave={onLeave} /></Suspense>;
   if (m && step === '3d') return <Suspense fallback={empty}><View3DStage m={m} note={cameraNote} onCamera={() => setStep('explain')} onLeave={onLeave} /></Suspense>;
 
   return (
@@ -105,9 +114,11 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
         {m && step === 'explain' && <>
           <h1 className="r-h">あなたの部屋に出してみよう</h1>
           <p className="mt-1">カメラで机などの平らな所を映します。<br />映像はどこにも送りません。</p>
-          <button className="r-btn r-main mt-auto w-full" onClick={startCamera}>カメラをつかう</button>
-          <button className="r-text mt-1 w-full" onClick={() => { track('ar_level', token, { level: '3d', chosen: true }); setStep('3d'); }}>カメラなしで見る</button>
+          <p className="mt-1 text-sm text-sub">まわりに気をつけて、立ち止まって見てください。</p>
+          <button className="r-btn r-main mt-auto w-full" onClick={startCamera} disabled={opening}>{opening ? 'カメラを準備しています…' : 'カメラをつかう'}</button>
+          <button className="r-text mt-1 w-full" onClick={() => { wanted.current++; setCameraNote(''); track('ar_level', token, { level: '3d', chosen: true }); setStep('3d'); }}>カメラなしで見る</button>
         </>}
+        {!m && !failed && <p className="r-late m-auto text-sub">お祝いを読み込んでいます…</p>}
         {failed && <Unavailable reason={failed} token={token} />}
       </div>
     </main>

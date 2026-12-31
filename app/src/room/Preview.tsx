@@ -11,9 +11,9 @@ import { Opening } from './Receive';
 import { ShareLink } from './ShareLink';
 import { Action, ErrorText, Tool } from './ui';
 
-export function Preview({ draft, viewer, token, changed, busy, error, show, onShow, onLink }: {
+export function Preview({ draft, viewer, token, changed, kept, busy, error, show, onShow, onLink }: {
   draft: MessageView; viewer: React.RefObject<Viewer3DHandle | null>;
-  /** the link, once it is made */ token: string | null; /** a link was made, but the message is a different one now */ changed: boolean;
+  /** the link, once it is made */ token: string | null; /** a link was made, but the message is a different one now */ changed: boolean; /** this browser remembers it, so it can be deleted later */ kept: boolean;
   busy: boolean; error: string; /** over the preview: AR, or the recipient's screens */ show: 'ar' | 'see' | null; onShow: (what: 'ar' | 'see' | null) => void; onLink: () => void;
 }) {
   const navigate = useNavigate();
@@ -27,11 +27,14 @@ export function Preview({ draft, viewer, token, changed, busy, error, show, onSh
     return () => camera.current?.stream.getTracks().forEach((t) => t.stop());
   }, []);
   // the back gesture may land on the AR step without a camera
-  useEffect(() => { if (!inAr) camera.current = null; else if (!camera.current) onShow(null); }, [inAr, onShow]);
+  useEffect(() => { if (!inAr) { camera.current?.stream.getTracks().forEach((t) => t.stop()); camera.current = null; } else if (!camera.current) onShow(null); }, [inAr, onShow]);
 
+  const opening = useRef(false);
   const tryInRoom = async () => {
+    if (opening.current) return;
+    opening.current = true;
     setNote('');
-    try { camera.current = await openCamera(); onShow('ar'); } catch { setNote('カメラを使えませんでした。ブラウザの設定でカメラを許可すると試せます。'); }
+    try { camera.current = await openCamera(); onShow('ar'); } catch (e) { setNote((e as Error)?.name === 'NotAllowedError' ? 'カメラを使えませんでした。ブラウザの設定でカメラを許可すると試せます。' : 'カメラを始められませんでした。ほかのアプリがカメラを使っていないか確かめて、もう一度試してください。'); } finally { opening.current = false; }
   };
   const leaveAr = (why = '') => { setNote(why); onShow(null); };
 
@@ -57,6 +60,7 @@ export function Preview({ draft, viewer, token, changed, busy, error, show, onSh
             <Action icon="eye" label={'相手の画面\nを見る'} onClick={() => onShow('see')} />
             <Action icon="plus" label={'もう1通\nつくる'} onClick={() => navigate('/')} />
           </ShareLink>
+          {!kept && <p className="text-sm text-sub">このブラウザには記録を残せないので、あとで送り直したり削除したりできません。リンクをコピーしておいてください。</p>}
         </>
       ) : (
         <>

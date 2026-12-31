@@ -10,7 +10,10 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   const out = Math.min(side, LIMITS.photoLongSide);
   const c = document.createElement('canvas');
   c.width = c.height = out;
-  c.getContext('2d')!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, out, out);
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff'; // a JPEG has no transparency: it would turn black
+  g.fillRect(0, 0, out, out);
+  g.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, out, out);
   bmp.close();
   let q = 0.85;
   let blob = await toJpeg(c, q);

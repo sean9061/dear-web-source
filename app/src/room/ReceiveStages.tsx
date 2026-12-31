@@ -12,6 +12,7 @@ import { buildPreset } from '@/three/presets';
 import { ArSession, type ArPhase } from '@/ar/ArSession';
 import { sendReport } from '@/lib/api';
 import { externalBrowserUrl } from '@/lib/env';
+import { orFail } from '@/lib/load';
 import { flush, track as send, trackWait } from '@/lib/track';
 import { Icon, Sheet, Shutter, Tool } from './ui';
 import { ArGuide } from './ArGuide';
@@ -26,14 +27,15 @@ export function useCaptureFlow(token: string, presetId = '') {
   const [shot, setShot] = useState<{ blob: Blob; url: string } | null>(null);
   const show = (blob: Blob | null) => { if (!blob) return; track('capture', token); setShot({ blob, url: URL.createObjectURL(blob) }); };
   const close = () => { if (shot) URL.revokeObjectURL(shot.url); setShot(null); };
-  const file = () => new File([shot!.blob], 'message.jpg', { type: shot!.blob.type });
+  const name = shot?.blob.type === 'image/png' ? 'message.png' : 'message.jpg';
+  const file = () => new File([shot!.blob], name, { type: shot!.blob.type });
   const canShare = shot && 'canShare' in navigator && navigator.canShare?.({ files: [file()] });
   const sheet = (
     <Sheet open={!!shot} onClose={close} title="撮りました">
       {shot && <img src={shot.url} alt="撮った写真" className="mx-auto mb-4 max-h-[26svh] rounded-2xl" />}
       {shot && (canShare
         ? <button className={`r-btn ${token ? 'r-plain' : 'r-main'} w-full`} onClick={() => navigator.share({ files: [file()] }).catch(() => {})}>写真を保存・共有</button>
-        : <a href={shot.url} download="message.jpg" className={`r-btn ${token ? 'r-plain' : 'r-main'} w-full`}>写真を保存</a>)}
+        : <a href={shot.url} download={name} className={`r-btn ${token ? 'r-plain' : 'r-main'} w-full`}>写真を保存</a>)}
       <p className="mt-2 text-sm text-sub">保存できないときは、写真を長押ししてください。</p>
       {token && <NextPanel token={token} presetId={presetId} />}
     </Sheet>
@@ -48,6 +50,7 @@ function MenuSheet({ open, onClose, m }: { open: boolean; onClose: () => void; m
   const [reason, setReason] = useState('other');
   const [detail, setDetail] = useState('');
   const [failed, setFailed] = useState(false);
+  const [sending, setSending] = useState(false);
   const ext = externalBrowserUrl();
   const close = () => { setView('menu'); setFailed(false); onClose(); };
   const title = { menu: 'このお祝い', read: m.recipientName ? `${called(m.recipientName, m.lettering)}へ` : m.lettering?.title || 'メッセージ', report: '通報する', reported: '通報を受け付けました' }[view];
@@ -69,13 +72,13 @@ function MenuSheet({ open, onClose, m }: { open: boolean; onClose: () => void; m
         </div>
       )}
       {view === 'report' && (
-        <form className="flex flex-col gap-1" onSubmit={async (e) => { e.preventDefault(); setFailed(false); try { await sendReport(m.token, reason, detail); setView('reported'); } catch { setFailed(true); } }}>
+        <form className="flex flex-col gap-1" onSubmit={async (e) => { e.preventDefault(); if (sending) return; setFailed(false); setSending(true); try { await sendReport(m.token, reason, detail); setView('reported'); } catch { setFailed(true); } finally { setSending(false); } }}>
           {REASONS.map(([k, l]) => (
             <label key={k} className="flex min-h-11 cursor-pointer items-center gap-3"><input type="radio" name="reason" className="h-5 w-5 accent-primary" checked={reason === k} onChange={() => setReason(k)} />{l}</label>
           ))}
           <textarea aria-label="くわしい内容" className="r-field my-2" rows={3} maxLength={500} placeholder="くわしい内容（なくても送れます）" value={detail} onChange={(e) => setDetail(e.target.value)} />
           {failed && <p role="alert" className="mb-2 font-bold text-primary">通報を送れませんでした。電波のよい所でもう一度押してください。</p>}
-          <button type="submit" className="r-btn r-main">通報する</button>
+          <button type="submit" disabled={sending} className="r-btn r-main">{sending ? '送っています…' : '通報する'}</button>
         </form>
       )}
       {view === 'reported' && <><p className="mb-5">内容を確認します。</p><button className="r-btn r-plain w-full" onClick={close}>閉じる</button></>}
@@ -95,7 +98,7 @@ function presetContent(m: MessageView) {
 }
 
 /** Fetch what the message shows while the envelope is still closed. */
-export const prefetch = (m: MessageView) => loadModels(modelsIn(m.items ?? startItems(m.presetId)));
+export const prefetch = (m: MessageView) => { for (const p of m.photos) new Image().src = p.url; return loadModels(modelsIn(m.items ?? startItems(m.presetId))); };
 
 // ---------- AR
 const PHASE_TEXT: Record<ArPhase, string> = {
@@ -140,10 +143,21 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
             clearTimeout(hintTimer.current);
             hintTimer.current = window.setTimeout(() => setHint(''), 3000);
           },
+          onForgotten: () => {
+            setHint('置いた場所を見失いました。\n机などを映して、もう一度置いてください');
+            clearTimeout(hintTimer.current);
+            hintTimer.current = window.setTimeout(() => setHint(''), 6000);
+          },
+          onError: (e) => {
+            if (cancelled) return;
+            track('error', m.token, { where: 'ar', message: String(e).slice(0, 200) });
+            onFallback('カメラが止まったので、画面の中で表示しています。');
+          },
         });
         session.current = s;
-        await s.start(stream, { useSensor });
+        await orFail(s.start(stream, { useSensor }), 60_000, 'ar');
       } catch (e) {
+        if (cancelled) return;
         track('error', m.token, { where: 'ar_start', message: String(e).slice(0, 200) });
         onFallback('AR を始められなかったので、画面の中で表示しています。');
       }
@@ -170,9 +184,15 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // the camera picture and the lens are measured once, for the way the phone was held
+  const [at] = useState(() => ({ width: innerWidth, upright: innerWidth < innerHeight })); // the width: a keyboard changes only the height
+  const [turned, setTurned] = useState(false);
+  useEffect(() => { const look = () => setTurned(Math.abs(innerWidth - at.width) > 80); addEventListener('resize', look); return () => removeEventListener('resize', look); }, [at]);
+
   return (
     <main className="fixed inset-0 overflow-hidden bg-black text-white">
       <div ref={el} className="absolute inset-0" />
+      {turned && <p role="status" className="absolute inset-0 z-40 grid place-items-center bg-ink px-6 text-center text-lg font-bold">スマホを{at.upright ? '縦' : '横'}に戻すと続けられます</p>}
       <ArGuide phase={phase} />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/55 to-transparent" />
       {/* nothing to read at the top: Chrome on iPhone lays its "Camera access allowed" banner over the first 65 px */}
@@ -199,6 +219,7 @@ export function View3DStage({ m, note, onCamera, onLeave }: { m: MessageView; no
   const viewer = useRef<Viewer3DHandle>(null);
   const [menu, setMenu] = useState(false);
   const [ready, setReady] = useState(false);
+  const [broken, setBroken] = useState(false), [attempt, setAttempt] = useState(0);
   const capture = useCaptureFlow(m.token, m.presetId);
   const [from] = useState(() => performance.now());
   useEffect(() => { if (!ready) return; track('ar_placed', m.token, { how: '3d' }); if (m.token) trackWait('3d', performance.now() - from, m.token); }, [ready, m.token, from]);
@@ -206,8 +227,21 @@ export function View3DStage({ m, note, onCamera, onLeave }: { m: MessageView; no
   useEffect(() => { const t = setTimeout(() => setNoted(true), 7000); return () => clearTimeout(t); }, []);
   return (
     <main className="fixed inset-0 overflow-hidden" style={{ background: wallOf(m.presetId) }}>
-      <Viewer3D ref={viewer} className="absolute inset-0" presetId={m.presetId} content={presetContent(m)} wall={wallOf(m.presetId)} floor={FLOOR} onReady={() => setReady(true)}
-        onError={(e) => track('error', m.token, { where: '3d', message: String(e).slice(0, 200) })} />
+      <Viewer3D key={attempt} ref={viewer} className="absolute inset-0" presetId={m.presetId} content={presetContent(m)} wall={wallOf(m.presetId)} floor={FLOOR} onReady={() => setReady(true)}
+        onError={(e) => { setBroken(true); track('error', m.token, { where: '3d', message: String(e).slice(0, 200) }); }} />
+      {broken && ( // the greeting itself is here: it is read, if it cannot stand
+        <div className="r-scroll absolute inset-x-0 bottom-[210px] top-0 px-5 pb-4 pt-[calc(env(safe-area-inset-top)+64px)]">
+          <div className="r-up mx-auto max-w-md rounded-[24px] p-5">
+            {m.recipientName && <p className="text-lg font-extrabold">{called(m.recipientName, m.lettering)}へ</p>}
+            {m.lettering?.title && <p className="mt-1 font-bold">{m.lettering.title}</p>}
+            <p className="mt-2 whitespace-pre-wrap text-lg">{m.body}</p>
+            {m.senderName && <p className="mt-2 font-bold">{m.senderName}より</p>}
+            {m.photos.map((p) => <img key={p.slot} src={p.url} alt="添えられた写真" className="mt-3 w-full rounded-2xl" />)}
+            <p className="mt-4 text-sm text-sub">立体で出せなかったので、文字で表示しています。</p>
+            <button type="button" className="r-btn r-plain mt-3 w-full" onClick={() => { setBroken(false); setAttempt(attempt + 1); }}>もう一度ためす</button>
+          </div>
+        </div>
+      )}
       <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md px-5 pb-[calc(env(safe-area-inset-bottom)+20px)]">
         {note && !noted && <p role="status" className="mx-auto mb-4 w-fit rounded-2xl bg-cream px-4 py-2.5 text-[15px] font-bold leading-snug [text-wrap:balance] [word-break:auto-phrase]">{note}</p>}
         <div className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center">

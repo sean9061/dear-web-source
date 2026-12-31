@@ -16,6 +16,7 @@ import { partSpots, type Line } from '@/three/lettering';
 import { SAMPLE_PHOTO } from '@/three/presets/common';
 import { Viewer3D, type Viewer3DHandle } from '@/three/Viewer3D';
 import { createMessage, rememberSent } from '@/lib/api';
+import { dropDraft, findDraft, saveDraft } from '@/lib/draft';
 import { preparePhoto, type PreparedPhoto } from '@/lib/photo';
 import { checkPhoto, preloadModeration } from '@/lib/moderation';
 import { PARENT_KEY, track } from '@/lib/track';
@@ -51,32 +52,33 @@ const Ask = ({ children, more }: { children: string; more?: string }) => (
 
 export default function Create() {
   const { presetId: opened = '' } = useParams();
-  const [presetId, setPresetId] = useState(opened); // changes together with what the design sets; the address follows
+  const [kept] = useState(() => findDraft(opened)); // written before in this tab, and not sent
+  const [presetId, setPresetId] = useState(kept?.presetId ?? opened); // changes together with what the design sets; the address follows
   const preset = presetById(presetId);
   const navigate = useNavigate();
   const { register, handleSubmit, watch, setValue, setError, clearErrors, formState: { errors } } = useForm<FormValues>({
-    defaultValues: { title: preset?.title ?? '', recipientName: '', body: '', senderName: '', colorTheme: preset?.themes[0].id ?? '' },
+    defaultValues: kept ? { title: kept.title, recipientName: kept.recipientName, body: kept.body, senderName: kept.senderName, colorTheme: kept.colorTheme } : { title: preset?.title ?? '', recipientName: '', body: '', senderName: '', colorTheme: preset?.themes[0].id ?? '' },
   });
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
-  const [notice, setNotice] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; undo?: () => void; label?: string } | null>(null);
   const noticeTimer = useRef(0);
   const [submitError, setSubmitError] = useState('');
   const [params] = useSearchParams();
   const [ready, setReady] = useState<MessageInput | null>(null); // checked, on the preview
-  const [made, setMade] = useState<{ token: string; of: string } | null>(null);
+  const [made, setMade] = useState<{ token: string; of: string; kept: boolean } | null>(null);
   const [making, setMaking] = useState(false);
   const asked = params.get('preview'), screen = ready ? asked : null, over = screen === 'ar' || screen === 'see' ? screen : null;
   const fileRef = useRef<HTMLInputElement>(null);
-  const [step, setStep] = useState(NAME);
-  const [designed, setDesigned] = useState(false); // the design step has been reached: from then on the whole design is shown
-  const [motion, setMotion] = useState<Motion>(() => startMotion(presetId));
-  const [call, setCall] = useState<Lettering['call']>('さん');
-  const [style, setStyle] = useState<LetterStyle>(() => (DESIGNS[presetId] ?? Object.values(DESIGNS)[0]).letters);
+  const [step, setStep] = useState(kept?.step ?? NAME);
+  const [designed, setDesigned] = useState(kept?.designed ?? false); // the design step has been reached: from then on the whole design is shown
+  const [motion, setMotion] = useState<Motion>(() => kept?.motion ?? startMotion(presetId));
+  const [call, setCall] = useState<Lettering['call']>(kept?.call ?? 'さん');
+  const [style, setStyle] = useState<LetterStyle>(() => kept?.style ?? (DESIGNS[presetId] ?? Object.values(DESIGNS)[0]).letters);
   const viewer = useRef<Viewer3DHandle>(null);
   const showNow = useRef<(l: Look) => void>(() => {});
-  const arrange = useArrange(withPhotos(startItems(presetId), photos.length));
+  const arrange = useArrange(withPhotos(startItems(presetId), photos.length), kept?.items.filter((i) => i.k !== 'photo'));
   const samplePhoto = step === PHOTO && !photos.length && !(params.get('preview') && ready);
   const inRoom = useMemo(() => {
     const list = designed ? arrange.items : arrange.items.filter((i) => isWords(i.k) || i.k === 'photo');
@@ -103,9 +105,23 @@ export default function Create() {
   }, [asked]);
   const onShow = useCallback((what: 'ar' | 'see' | null) => { if (what) navigate(`?preview=${what}`); else navigate(-1); }, [navigate]);
 
-  if (!preset) return <NotFound />;
+  const tell = (text: string, undo?: () => void, label = '元に戻す') => {
+    setNotice({ text, undo, label });
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), undo ? 8000 : 5000);
+  };
 
   const v = watch();
+  const writing = JSON.stringify({ presetId, step, designed, title: v.title, recipientName: v.recipientName, body: v.body, senderName: v.senderName, colorTheme: v.colorTheme, call, style, motion, items: arrange.plain(), photos: photos.length });
+  const opening = useRef(writing);
+  useEffect(() => { if (writing !== opening.current && preset) { opening.current = ''; saveDraft(JSON.parse(writing)); } }, [writing, preset]);
+  useEffect(() => {
+    if (kept) tell(kept.photos ? '書きかけの続きです。写真はもう一度選んでください' : '書きかけの続きです', () => { dropDraft(); location.reload(); }, 'はじめから');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!preset) return <NotFound />;
+
   const theme = preset.themes.find((t) => t.id === v.colorTheme) ?? preset.themes[0];
 
   const lettering: Lettering = { ...style, call, title: designed ? v.title.trim() : '' };
@@ -113,12 +129,6 @@ export default function Create() {
   const or = (line: Line, text: string, example: string) => (samples.includes(line) ? example : text);
   const words = { title: preset.title, recipientName: or('name', v.recipientName.trim(), NAME_EXAMPLE), body: or('body', v.body, EXAMPLE[preset.scene]), senderName: or('from', v.senderName, FROM_EXAMPLE), color: theme.color, lettering, samples };
   const spots = () => partSpots(words);
-
-  const tell = (text: string, undo?: () => void) => {
-    setNotice({ text, undo });
-    clearTimeout(noticeTimer.current);
-    noticeTimer.current = window.setTimeout(() => setNotice(null), undo ? 8000 : 5000);
-  };
 
   // one tap: arrangement, letters, color and entrance together. The words stay, except a heading that came with the design.
   const start = DESIGNS[preset.id];
@@ -143,9 +153,10 @@ export default function Create() {
   // S-04: characters we cannot draw in 3D are removed with a notice, and so is what is too long. Counted here and not with
   // maxLength, for which an emoji is 2 to 15 letters. While Japanese is being converted nothing is cut: that would break it.
   const keepDrawable = (field: keyof FormValues, max: number) => {
-    const check = (value: string, converting: boolean) => {
+    const check = (typed: string, converting: boolean) => {
+      const value = converting ? typed : typed.normalize('NFC'); // カ and ゛ pasted as two become ガ
       const good = stripUnsupported(value), kept = converting || countLetters(good) <= max ? good : letters(good).slice(0, max).join('');
-      if (kept === value) return;
+      if (kept === typed) return;
       setValue(field, kept);
       const bad = unsupportedChars(value).filter((l) => !stripUnsupported(l));
       if (bad.length) tell(`「${bad.join('')}」は立体で出せないので外しました`);
@@ -157,6 +168,9 @@ export default function Create() {
     };
   };
 
+  // the check takes seconds, and the design may be changed meanwhile
+  const now = useRef({ arrange, presetId, photos });
+  now.current = { arrange, presetId, photos };
   async function onPhotos(files: File[]) {
     if (!files.length) return;
     setPhotoError(files.length > MAX_PHOTOS - photos.length ? `写真は${MAX_PHOTOS}枚までです。先に選んだ分だけ入れました` : '');
@@ -171,7 +185,7 @@ export default function Create() {
       track('error', undefined, { where: 'photo', message: String(e).slice(0, 200) });
     }
     if (good.length) {
-      const all = [...photos, ...good];
+      const { arrange, presetId, photos } = now.current, all = [...photos, ...good];
       setPhotos(all);
       arrange.photos(all.length, withPhotos(startItems(presetId), all.length));
     }
@@ -225,10 +239,11 @@ export default function Create() {
     setSubmitError('');
     try {
       const res = await createMessage(ready, photos);
-      rememberSent({ token: res.token, editToken: res.editToken, recipientName: ready.recipientName, call, title: ready.lettering?.title, presetId: preset.id, createdAt: Date.now() });
+      const kept = rememberSent({ token: res.token, editToken: res.editToken, recipientName: ready.recipientName, call, title: ready.lettering?.title, presetId: preset.id, createdAt: Date.now() });
       track('create_complete', res.token, { preset: preset.id, photos: photos.length, named: !!ready.recipientName, parent: !!ready.parentToken, items: arrange.items.length, arranged: arrange.changed, enter: motion.enter, burst: motion.burst, air: motion.air, font: style.font, look: style.look, shape: style.shape, idle: style.idle });
       try { sessionStorage.removeItem(PARENT_KEY); } catch { /* ignore */ }
-      setMade({ token: res.token, of: contents });
+      dropDraft();
+      setMade({ token: res.token, of: contents, kept });
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : 'リンクを作れませんでした');
       track('error', undefined, { where: 'create', message: String(e).slice(0, 200) });
@@ -260,7 +275,7 @@ export default function Create() {
         )}
       </div>
 
-      {looking && draft && <Preview draft={draft} viewer={viewer} token={made?.of === contents ? made.token : null} changed={!!made && made.of !== contents} busy={making} error={submitError} show={over} onShow={onShow} onLink={makeLink} />}
+      {looking && draft && <Preview draft={draft} viewer={viewer} token={made?.of === contents ? made.token : null} changed={!!made && made.of !== contents} kept={made?.kept !== false} busy={making} error={submitError} show={over} onShow={onShow} onLink={makeLink} />}
 
       <form onSubmit={onSubmit} className={`mx-auto min-h-0 w-full max-w-md flex-1 flex-col md:mx-0 md:w-[440px] md:flex-none ${looking ? 'hidden' : 'flex'}`}>
         <nav aria-label="入れるもの" className="relative z-20 shrink-0 px-4 pt-2.5 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-gradient-to-b after:from-cream after:to-transparent">
@@ -341,7 +356,7 @@ export default function Create() {
 
         {step === DESIGN && <div className="relative z-20 shrink-0 px-5 pb-2 pt-1"><FineRow onFine={(i) => go(LETTERS + i)} /></div>}
         <div className="relative z-20 flex shrink-0 gap-3 px-5 pb-[calc(env(safe-area-inset-bottom)+14px)] pt-2">
-          {(notice || submitError) && <div className="absolute inset-x-5 bottom-full mb-1 flex items-center gap-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] font-bold text-white"><p role={submitError ? 'alert' : 'status'} className="min-w-0 flex-1">{submitError || notice?.text}</p>{!submitError && notice?.undo && <button type="button" onClick={notice.undo} className="-my-1 min-h-11 shrink-0 cursor-pointer whitespace-nowrap underline underline-offset-4">元に戻す</button>}</div>}
+          {(notice || submitError) && <div className="absolute inset-x-5 bottom-full mb-1 flex items-center gap-3 rounded-2xl bg-ink px-4 py-2.5 text-[15px] font-bold text-white"><p role={submitError ? 'alert' : 'status'} className="min-w-0 flex-1">{submitError || notice?.text}</p>{!submitError && notice?.undo && <button type="button" onClick={notice.undo} className="-my-1 min-h-11 shrink-0 cursor-pointer whitespace-nowrap underline underline-offset-4">{notice.label}</button>}</div>}
           {step < DESIGN ? <>
             {designed && <button type="submit" className="r-btn r-plain !min-h-13 !px-5 !text-[15px]" disabled={photoBusy}>プレビュー</button>}
             <button key="next" type="button" disabled={photoBusy} className="r-btn r-main !min-h-13 min-w-0 flex-1 !px-2" onClick={() => go(step + 1)}>{(step === NAME ? v.recipientName : step === MESSAGE ? v.body + v.senderName : photos.length ? '1' : '').trim() ? 'つぎへ' : `${STEPS[step]}なしでつぎへ`}</button>

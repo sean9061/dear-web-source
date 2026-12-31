@@ -119,3 +119,7 @@ p:not(.truncate) { text-wrap: pretty; word-break: auto-phrase; }
 
 /* words that things pass under (the top page): a rim of the page color keeps them readable */
 .r-over { -webkit-text-stroke: 7px var(--color-cream); paint-order: stroke fill; stroke-linejoin: round; }
+
+/* only when it takes long */
+.r-late { animation: r-late .3s 1.2s both; }
+@keyframes r-late { from { opacity: 0; } }

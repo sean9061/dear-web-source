@@ -54,7 +54,8 @@ export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ pr
   // renderer, once
   useEffect(() => {
     const el = wrap.current!;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    let renderer: THREE.WebGLRenderer;
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); } catch (e) { onError?.(e); return; }
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     el.appendChild(renderer.domElement);
     renderer.domElement.style.cssText = 'width:100%;height:100%;display:block;touch-action:none';
@@ -137,6 +138,7 @@ export const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D({ pr
       renderer.domElement.remove();
       state.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wall, floor, clear]);
 
   // (re)build the preset when what it shows changes; debounce typing

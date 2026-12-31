@@ -15,7 +15,7 @@ export function ShareLink({ token, to, children }: { token: string; /** 「さ�
   };
   const share = async () => {
     track('share_click', token, { via: 'share' });
-    try { await navigator.share({ text, url }); } catch { /* cancelled */ }
+    try { await navigator.share({ text, url }); } catch (e) { if ((e as Error)?.name !== 'AbortError') await copy(); /* not simply closed */ }
   };
   return (
     <div className="flex flex-col gap-4">

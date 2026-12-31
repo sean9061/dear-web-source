@@ -22,11 +22,13 @@ interface AlvaInstance {
   reset(): void;
 }
 let alvaModule: Promise<{ AlvaAR: { Initialize(w: number, h: number, fov?: number): Promise<AlvaInstance> } }> | null = null;
+let failures = 0;
 /** Start downloading the 4.7 MB SLAM library early (e.g. during the envelope animation). */
 export function preloadAlva() {
   // a full URL, so Vite's dev server leaves it alone (it is a static file in public/, not part of the bundle)
   const url = new URL('/alva/alva_ar.js', location.href).href;
-  alvaModule ??= import(/* @vite-ignore */ url);
+  // a failure is not kept; asked again under another name, because a browser may remember that the first one failed
+  alvaModule ??= import(/* @vite-ignore */ failures ? `${url}?again=${failures}` : url).catch((e) => { alvaModule = null; failures++; throw e; });
   return alvaModule;
 }
 
@@ -39,6 +41,9 @@ export interface ArCallbacks {
   onPlaced?(info: { how: string; count: number }): void;
   /** a tap could not place (not on the floor that was found) */
   onPlaceFailed?(floorFound: boolean): void;
+  /** the map was thrown away: what was placed has no place any more */
+  onForgotten?(): void;
+  /** the camera stopped, or every frame fails: this session is over */
   onError?(e: unknown): void;
 }
 
@@ -107,6 +112,7 @@ export class ArSession {
 
   async start(stream: MediaStream, { useSensor }: { useSensor: boolean }) {
     const { AlvaAR } = await preloadAlva();
+    if (this.disposed) return;
     if (useSensor) addEventListener('deviceorientation', this.onOrientation);
 
     const video = (this.video = document.createElement('video'));
@@ -118,6 +124,10 @@ export class ArSession {
     document.body.appendChild(video);
     await video.play();
     if (!video.videoWidth) await new Promise((r) => video.addEventListener('loadedmetadata', r, { once: true }));
+    if (this.disposed) return;
+    // a call or another app may take the camera away
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => this.fail(new Error('camera ended')));
+    document.addEventListener('visibilitychange', this.onVisible);
 
     // processing size = CSS pixels of the view (as in AlvaAR's examples)
     const W = (this.W = Math.round(this.container.clientWidth));
@@ -130,6 +140,7 @@ export class ArSession {
     this.container.appendChild(fc);
 
     this.alva = await AlvaAR.Initialize(W, H, 45);
+    if (this.disposed) return;
     const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }));
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(W, H);
@@ -154,6 +165,9 @@ export class ArSession {
     this.setPhase('searching');
     this.loop(0);
   }
+
+  private onVisible = () => { if (!document.hidden) this.video.play().catch(() => {}); };
+  private fail(e: unknown) { if (!this.disposed) { cancelAnimationFrame(this.raf); this.cb.onError?.(e); } }
 
   /** Draw everything once before tracking starts. Otherwise the pictures and shaders go to the GPU in the first frame after the tap; that
    *  frame can take a second, and tracking is lost over it. */
@@ -204,6 +218,7 @@ export class ArSession {
 
   /** Camera image + 3D, at the screen's pixel density, signed with the logo (R-08). */
   async capture(): Promise<Blob | null> {
+    if (this.phase === 'starting') return null;
     const dpr = Math.min(devicePixelRatio, 2);
     const c = document.createElement('canvas');
     c.width = Math.round(this.W * dpr); c.height = Math.round(this.H * dpr);
@@ -224,6 +239,7 @@ export class ArSession {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     removeEventListener('deviceorientation', this.onOrientation);
+    document.removeEventListener('visibilitychange', this.onVisible);
     (this.video?.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
     this.video?.remove();
     this.floorView.dispose();
@@ -235,11 +251,15 @@ export class ArSession {
 
   // ---------- frame loop
   private lastFrame = 0;
+  private failed = 0; // frames in a row
   private loop = (now: number) => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
     if (now - this.lastFrame < 1000 / 30 || document.hidden) return;
     this.lastFrame = now;
+    try { this.frame(); this.failed = 0; } catch (e) { if (++this.failed > 30) this.fail(e); }
+  };
+  private frame() {
     const { ctx, video, cover, alva, camera } = this;
     ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight, cover.x, cover.y, cover.w, cover.h);
     const frame = ctx.getImageData(0, 0, this.W, this.H);
@@ -256,7 +276,11 @@ export class ArSession {
     const pose = alva.findCameraPose(frame);
     this.stats.slamMs += performance.now() - s;
     this.stats.frames++;
-    if (alva.lastStatus === 2) { this.stats.mapResets++; this.floor.reset(); } // a new map has its own coordinates
+    if (alva.lastStatus === 2) { // a new map has its own coordinates
+      this.stats.mapResets++;
+      this.floor.reset();
+      if (this.holder.visible) { this.tracking = false; this.unplace(); this.cb.onForgotten?.(); }
+    }
 
     if (pose && applyPose(pose, camera.quaternion, camera.position)) {
       this.stats.tracked++;
@@ -289,7 +313,7 @@ export class ArSession {
     this.floorView.update(this.timer.getElapsed(), this.floor, this.tracking && (!this.holder.visible || this.dragging), this.aim);
     if (this.holder.visible) this.turnLights();
     this.renderer.render(this.scene, camera);
-  };
+  }
 
   private trackedPhase(): ArPhase { return this.holder.visible ? 'placed' : this.aim ? 'ready' : this.floor.found ? 'aim' : 'searching'; }
 

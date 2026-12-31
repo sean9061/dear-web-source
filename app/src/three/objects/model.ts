@@ -2,6 +2,7 @@
 // A file holds the parts that move by name. Colors come with their shading baked in; where alpha is 0 the sender's color
 // goes, where it is half a color that stands out from it (white, or red on white); red is how much light
 // falls there and green how much paler than the color it is.
+import { orFail } from '@/lib/load';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -25,7 +26,7 @@ export async function loadModels(kinds: Iterable<string>, small = false): Promis
     let job = asked.get(url);
     if (!job) {
       loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-      job = loader.loadAsync(url).then((g) => { ready.set(url, g.scene); }, (e) => { asked.delete(url); throw e; });
+      job = orFail(loader.loadAsync(url), 20_000, url).then((g) => { ready.set(url, g.scene); }, (e) => { asked.delete(url); throw e; });
       asked.set(url, job);
     }
     return job.catch(() => { failed.push(k); });

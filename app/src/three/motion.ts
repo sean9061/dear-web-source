@@ -348,7 +348,7 @@ export class Effects {
     this.box?.update(s, t);
     this.ground?.update(s, t);
     if (this.burst) { this.burst.object.visible = !still(); this.burst.update(s - TIMING[this.motion.enter].burst, t); }
-    this.air?.update(s, t);
+    if (this.air) { this.air.object.visible = !still(); this.air.update(s, t); }
   }
   dispose() { this.clear(); }
 }

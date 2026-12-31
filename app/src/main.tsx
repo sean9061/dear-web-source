@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
 import './index.css';
+import ErrorPage from './room/ErrorPage';
 import { trackVisit } from './lib/track';
 
 // each page is loaded when it is needed; most of them carry three.js
@@ -15,6 +16,7 @@ const NotFound = lazy(() => import('./room/NotFound'));
 const router = createBrowserRouter([
   {
     element: <Suspense fallback={null}><Outlet /></Suspense>,
+    errorElement: <ErrorPage />,
     children: [
       { path: '/', element: <Home /> },
       { path: '/create/:presetId', element: <Create /> },

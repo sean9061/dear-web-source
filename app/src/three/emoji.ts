@@ -1,5 +1,6 @@
 // Emoji among the 3D letters: every colored area is a solid of its own, a little higher than the areas it covers.
 // The shapes are made by scripts/build-emoji.mjs (public/emoji, Twemoji, CC BY 4.0). Only the ones a message uses are downloaded.
+import { getFile } from '@/lib/load';
 import * as THREE from 'three';
 import { emojiOf, letters } from '@shared/emoji';
 
@@ -14,9 +15,7 @@ export async function loadEmoji(text: string): Promise<void> {
   const wanted = new Map<string, string[]>();
   for (const l of new Set(letters(text))) if (!drawings.has(l) && emojiOf(l)) { const { file } = emojiOf(l)!; wanted.set(file, [...(wanted.get(file) ?? []), l]); }
   await Promise.all([...wanted].map(async ([file, all]) => {
-    const r = await fetch(`/emoji/${file}.json`);
-    if (!r.ok) return;
-    const tones: Record<string, Drawing> = await r.json();
+    const tones = await getFile<Record<string, Drawing>>(`/emoji/${file}.json`);
     for (const l of all) drawings.set(l, tones[emojiOf(l)!.tone] ?? tones[''] ?? Object.values(tones)[0]);
   }).map((p) => p.catch(() => {}))); // an emoji that does not load leaves a gap, the words are still there
 }

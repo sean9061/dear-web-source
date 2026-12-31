@@ -4,6 +4,7 @@
 import { Font, type FontData } from 'three/addons/loaders/FontLoader.js';
 import { countLetters, letters } from '@shared/emoji';
 import type { LetterFont } from '@shared/lettering';
+import { getFile } from '@/lib/load';
 import { isEmoji, loadEmoji } from './emoji';
 
 type Meta = Omit<FontData, 'glyphs'> & { chars: string };
@@ -13,7 +14,7 @@ const glyphCache = new Map<string, unknown>();
 type Glyphs = Record<string, { ha: number; o: string }>;
 const files = new Map<string, Promise<unknown>>();
 const getJson = <T>(url: string) => {
-  if (!files.has(url)) files.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.json(); }).catch((e) => { files.delete(url); throw e; }));
+  if (!files.has(url)) files.set(url, getFile<T>(url).catch((e) => { files.delete(url); throw e; }));
   return files.get(url) as Promise<T>;
 };
 
@@ -40,12 +41,12 @@ export async function loadFont(all: string, chosen: LetterFont = 'gothic'): Prom
   const text = letters(all).filter((l) => !isEmoji(l)).join(''), emoji = loadEmoji(all);
   // a typeface that does not load is no reason to show nothing
   const own = chosen === 'gothic' ? {} : await chosenGlyphs(chosen, text.replace(/\n/g, '')).catch((): Glyphs => ({}));
-  metaPromise ??= fetch('/glyphs/meta.json').then((r) => r.json()).then((meta: Meta) => ({ meta, have: new Set(meta.chars) }));
+  // a failure is not kept: the next call tries again
+  metaPromise ??= getFile<Meta>('/glyphs/meta.json').then((meta) => ({ meta, have: new Set(meta.chars) })).catch((e) => { metaPromise = null; throw e; });
   const { meta, have } = await metaPromise;
   const chars = [...new Set([...text.replace(/\n/g, ''), ' '])].filter((c) => have.has(c) && !own[c]);
   await Promise.all(chars.filter((c) => !glyphCache.has(c)).map(async (c) => {
-    const r = await fetch(`/glyphs/${c.codePointAt(0)!.toString(16)}.json`);
-    if (r.ok) glyphCache.set(c, await r.json());
+    glyphCache.set(c, await getFile(`/glyphs/${c.codePointAt(0)!.toString(16)}.json`)); // a greeting with a letter missing is worse than one shown as plain text
   }));
   await emoji;
   const { chars: _all, ...metrics } = meta;

@@ -13,8 +13,8 @@ const LABEL: Record<string, string> = { text: '文字', title: '見出し', name
 const labelOf = (k: string) => LABEL[k] ?? kindOf(k)?.label ?? k;
 
 /** The arrangement being made, with undo. */
-export function useArrange(start: Item[]) {
-  const [items, setItems] = useState<PlacedItem[]>(() => withIds(start));
+export function useArrange(start: Item[], kept?: Item[]) {
+  const [items, setItems] = useState<PlacedItem[]>(() => withIds(kept ?? start));
   const [past, setPast] = useState<PlacedItem[][]>([]);
   const [selected, select] = useState<string | null>(null);
   const last = useRef({ what: '', at: 0 });
