@@ -14,7 +14,7 @@ import { sendReport } from '@/lib/api';
 import { externalBrowserUrl } from '@/lib/env';
 import { orFail } from '@/lib/load';
 import { flush, track as send, trackWait } from '@/lib/track';
-import { Icon, Sheet, Shutter, Tool } from './ui';
+import { Icon, PlaceButton, Sheet, Shutter, Tool } from './ui';
 import { ArGuide } from './ArGuide';
 import { NextButton, NextPanel } from './Next';
 import { FLOOR, wallOf } from './walls';
@@ -101,11 +101,12 @@ function presetContent(m: MessageView) {
 export const prefetch = (m: MessageView) => { for (const p of m.photos) new Image().src = p.url; return loadModels(modelsIn(m.items ?? startItems(m.presetId))); };
 
 // ---------- AR
+const FAR: ArPhase[] = ['starting', 'searching', 'aim', 'ready', 'placed'];
 const PHASE_TEXT: Record<ArPhase, string> = {
   starting: '準備しています…',
   searching: '机などの平らな所を映して、\nスマホをゆっくり左右に動かしてください',
   aim: 'スマホを下げて、\nタイルの出ている所を映してください',
-  ready: '置きたい所に丸を合わせて、タップしてください',
+  ready: '置きたい所に丸を合わせてください',
   lost: '見失いました。置いた辺りを映すと戻ります',
   back: 'ゆっくり左右に動かすと、ぴったり戻ります',
   placed: '近づいて、いろんな向きから見てみよう', // walking around it is what AR is for; what fingers can do is told once one has moved it
@@ -120,6 +121,9 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
   const [hint, setHint] = useState('');
   const hintTimer = useRef(0);
   const [placedOnce, setPlacedOnce] = useState(false);
+  const placedAt = useRef(0); // the shutter comes where the button was: a second tap is no picture
+  const [stuck, setStuck] = useState(false); // for a while it could not be put anywhere: there is a way out
+  useEffect(() => { if (placedOnce) return; const t = setTimeout(() => setStuck(true), 15_000); return () => clearTimeout(t); }, [placedOnce]);
   const [menu, setMenu] = useState(false);
   const capture = useCaptureFlow(m.token, m.presetId);
   const [clear, setClear] = useState(false); // it stands there and the hint has been read: nothing over the picture
@@ -128,7 +132,7 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
 
   useEffect(() => {
     let s: ArSession | null = null;
-    let cancelled = false, waited = false;
+    let cancelled = false, waited = false, firstRing = 0, far: ArPhase = 'starting';
     const from = performance.now();
     (async () => {
       try {
@@ -137,9 +141,11 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
         s = new ArSession(el.current!, built, {
           onPhase: (p, i) => {
             if (p !== 'starting' && !waited) { waited = true; if (m.token) trackWait('ar', performance.now() - from, m.token); }
+            if (p === 'ready' && !firstRing) firstRing = performance.now() - from;
+            if (FAR.indexOf(p) > FAR.indexOf(far)) far = p;
             setPhase(p); setPlaced(i.placed); setHint('');
           },
-          onPlaced: (i) => { setPlacedOnce(true); track('ar_placed', m.token, { how: i.how, n: i.count }); },
+          onPlaced: (i) => { placedAt.current = performance.now(); setPlacedOnce(true); track('ar_placed', m.token, { how: i.how, n: i.count }); },
           onPlaceFailed: (found) => {
             setHint(found ? 'タイルの出ている所をタップしてください' : '平らな所を探しています。\nスマホを左右に動かしてください');
             clearTimeout(hintTimer.current);
@@ -170,21 +176,27 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
         onFallback('AR を始められなかったので、画面の中で表示しています。');
       }
     })();
-    // tracking quality for this session, sent when leaving AR or closing the page
+    // how it goes, sent when leaving AR. Apps close their browser without telling the page, so it is also sent after a while and when the
+    // page is hidden; the last one of a visit counts.
     let reported = false;
-    const report = () => {
+    const report = (level: 'slam_end' | 'slam_so_far') => {
       if (!s || reported) return;
-      reported = true;
+      if (level === 'slam_end') reported = true;
       const st = s.stats;
-      track('ar_level', m.token, { level: 'slam_end', frames: st.frames, trackedPct: st.frames ? Math.round((st.tracked / st.frames) * 100) : 0, slamMs: st.frames ? Math.round(st.slamMs / st.frames) : 0, losts: st.losts, mapResets: st.mapResets, resettled: st.resettled });
+      track('ar_level', m.token, { level, far, ring: Math.round(firstRing), frames: st.frames, trackedPct: st.frames ? Math.round((st.tracked / st.frames) * 100) : 0, slamMs: st.frames ? Math.round(st.slamMs / st.frames) : 0, losts: st.losts, mapResets: st.mapResets, resettled: st.resettled });
       flush();
     };
-    addEventListener('pagehide', report);
+    const end = () => report('slam_end'), hidden = () => { if (document.hidden) report('slam_so_far'); };
+    const soFar = setTimeout(() => report('slam_so_far'), 12_000);
+    addEventListener('pagehide', end);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
       cancelled = true;
-      removeEventListener('pagehide', report);
+      clearTimeout(soFar);
+      removeEventListener('pagehide', end);
+      document.removeEventListener('visibilitychange', hidden);
       if (s) {
-        report();
+        end();
         s.dispose(); // stops the camera
       }
       // not started yet (e.g. React StrictMode's test unmount): leave the stream to the next run / the page
@@ -206,14 +218,19 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
       {/* nothing to read at the top: Chrome on iPhone lays its "Camera access allowed" banner over the first 65 px */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto max-w-md pb-[calc(env(safe-area-inset-bottom)+18px)]">
       <div className="mb-3 px-4"><p role="status" className={`${clear ? 'opacity-0' : ''} transition-opacity duration-500 mx-auto w-fit whitespace-pre-line rounded-2xl bg-cream px-4 py-2.5 text-[15px] font-bold leading-snug [text-wrap:balance] [word-break:auto-phrase] text-ink`}>{hint || (phase === 'lost' && !placed ? '見失いました。さっき映した所をもう一度映してください' : PHASE_TEXT[phase])}</p></div>
-      <div className="pointer-events-auto grid grid-cols-[1fr_auto_1fr] items-center px-3">
+      {/* before it stands there is one thing to do, and one button: the round one was taken for it */}
+      {!placed ? <div className="pointer-events-auto grid h-20 grid-cols-[66px_1fr_66px] items-center gap-2 px-3">
+        {stuck && !onLeave ? <Tool over icon="room" label="カメラなし" onClick={() => { track('ar_level', m.token, { level: '3d', chosen: true, after: 'ar' }); onFallback(''); }} /> : <span />}
+        <PlaceButton ready={phase === 'ready'} onClick={() => session.current?.placeOnRing()} />
+        {onLeave ? <Tool over icon="back" label="もどる" onClick={onLeave} /> : <span />}
+      </div> : <div className="pointer-events-auto grid grid-cols-[1fr_auto_1fr] items-center px-3">
         <div className="flex justify-start">
           <Tool over icon="move" label="置き直す" onClick={() => session.current?.unplace()} disabled={!placedOnce} />
           <Tool over icon="replay" label="もう一度" onClick={() => session.current?.replay()} disabled={!placedOnce} />
         </div>
-        <Shutter over onClick={async () => capture.show((await session.current?.capture()) ?? null)} />
+        <Shutter over onClick={async () => { if (performance.now() - placedAt.current > 800) capture.show((await session.current?.capture()) ?? null); }} />
         <div className="flex min-w-0 justify-end">{onLeave ? <Tool over icon="back" label="もどる" onClick={onLeave} /> : <NextButton over token={m.token} presetId={m.presetId} seen={placedOnce} />}</div>
-      </div>
+      </div>}
       </div>
       {!onLeave && <MoreButton over onClick={() => setMenu(true)} />}
       <MenuSheet open={menu} onClose={() => setMenu(false)} m={m} />
@@ -223,7 +240,7 @@ export function ArStage({ m, stream, useSensor, onFallback, onLeave }: { m: Mess
 }
 
 // ---------- D: 3D without camera
-export function View3DStage({ m, note, onCamera, onLeave }: { m: MessageView; note: string; onCamera: () => void; onLeave?: () => void }) {
+export function View3DStage({ m, note, opening, onCamera, onLeave }: { m: MessageView; note: string; /** the camera is being opened */ opening: boolean; onCamera: () => void; onLeave?: () => void }) {
   const viewer = useRef<Viewer3DHandle>(null);
   const [menu, setMenu] = useState(false);
   const [ready, setReady] = useState(false);
@@ -232,7 +249,9 @@ export function View3DStage({ m, note, onCamera, onLeave }: { m: MessageView; no
   const [from] = useState(() => performance.now());
   useEffect(() => { if (!ready) return; track('ar_placed', m.token, { how: '3d' }); if (m.token) trackWait('3d', performance.now() - from, m.token); }, [ready, m.token, from]);
   const [noted, setNoted] = useState(false); // read by now: it lies over the picture on a small screen
-  useEffect(() => { const t = setTimeout(() => setNoted(true), 7000); return () => clearTimeout(t); }, []);
+  useEffect(() => { setNoted(false); const t = setTimeout(() => setNoted(true), 7000); return () => clearTimeout(t); }, [note]);
+  const [call, setCall] = useState(false); // seen once around: now on the desk
+  useEffect(() => { if (!ready || broken) return; const t = setTimeout(() => setCall(true), 5000); return () => clearTimeout(t); }, [ready, broken]);
   return (
     <main className="fixed inset-0 overflow-hidden" style={{ background: wallOf(m.presetId) }}>
       <Viewer3D key={attempt} ref={viewer} className="absolute inset-0" presetId={m.presetId} content={presetContent(m)} wall={wallOf(m.presetId)} floor={FLOOR} clear={56} foot={176} onReady={() => setReady(true)}
@@ -252,12 +271,13 @@ export function View3DStage({ m, note, onCamera, onLeave }: { m: MessageView; no
       )}
       <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md px-5 pb-[calc(env(safe-area-inset-bottom)+20px)]">
         {note && !noted && <p role="status" className="mx-auto mb-4 w-fit rounded-2xl bg-cream px-4 py-2.5 text-[15px] font-bold leading-snug [text-wrap:balance] [word-break:auto-phrase]">{note}</p>}
+        {call && (!note || noted) && <p className="r-appear pointer-events-none mx-auto mb-3 w-fit rounded-2xl bg-cream px-4 py-2.5 text-[15px] font-bold leading-snug">カメラで、あなたの机にも立たせてみよう</p>}
         <div className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center">
           <div className="flex justify-start"><Tool icon="replay" label="もう一度" onClick={() => viewer.current?.replay()} /></div>
           <Shutter onClick={async () => capture.show((await viewer.current?.capture()) ?? null)} />
           <div className="flex min-w-0 justify-end">{onLeave ? <Tool icon="back" label="もどる" onClick={onLeave} /> : <NextButton token={m.token} presetId={m.presetId} seen={ready} />}</div>
         </div>
-        <button className="r-btn r-main w-full" onClick={onCamera}>部屋に出してみる</button>
+        <button className={`r-btn r-main w-full ${call ? 'r-call' : ''}`} disabled={opening} onClick={onCamera}>{opening ? 'カメラを準備しています…' : '机の上に出してみる'}</button>
       </div>
       {!onLeave && <MoreButton onClick={() => setMenu(true)} />}
       <MenuSheet open={menu} onClose={() => setMenu(false)} m={m} />

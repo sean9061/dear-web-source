@@ -93,6 +93,9 @@ p:not(.truncate) { text-wrap: pretty; word-break: auto-phrase; }
 @keyframes r-nudge { 0%, 55%, 100% { transform: none; } 75% { transform: translateX(5px); } }
 .r-nudge { animation: r-nudge 1.4s ease-in-out .6s 4; }
 
+/* the button that is meant swells a little, now and then */
+.r-call { animation: r-call 3s ease-in-out infinite; }
+@keyframes r-call { 0%, 60%, 100% { transform: none; } 72% { transform: scale(1.035); } 82% { transform: scale(.99); } 90% { transform: scale(1.02); } }
 @keyframes r-appear { from { opacity: 0; transform: translateY(14px); } }
 .r-appear { animation: r-appear .45s .05s cubic-bezier(.2, .8, .2, 1) backwards; }
 .r-swipe path { animation: r-swipe 1.5s ease-in-out infinite; }
@@ -115,7 +118,16 @@ p:not(.truncate) { text-wrap: pretty; word-break: auto-phrase; }
 .ar-view-down { animation: ar-view-down 2.4s ease-in-out infinite; }
 @keyframes ar-view-down { 0%, 15% { transform: translateY(84px); } 60%, 100% { transform: none; } }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+/* before AR: the phone is held over the desk, the ring goes, the things stand up, and after a while again */
+.ar-demo { animation: r-late .35s .9s both; }
+.ar-hold { transform-origin: 140px 260px; animation: ar-hold 5s ease-in-out infinite; }
+@keyframes ar-hold { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+.ar-ring { animation: ar-ring 5s linear infinite; }
+@keyframes ar-ring { 0%, 22% { opacity: 1; } 27%, 92% { opacity: 0; } 97%, 100% { opacity: 1; } }
+.ar-stand { transform-box: fill-box; transform-origin: bottom; animation: ar-stand 5s ease-out infinite both; }
+@keyframes ar-stand { 0%, 24% { transform: scale(0); } 29% { transform: scale(.9, 1.15) translateY(-16%); } 33% { transform: scale(1.12, .86); } 36%, 90% { transform: none; } 95%, 100% { transform: scale(0); } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } .ar-stand, .ar-ring { animation: none !important; } }
 
 /* words that things pass under (the top page): a rim of the page color keeps them readable */
 .r-over { -webkit-text-stroke: 7px var(--color-cream); paint-order: stroke fill; stroke-linejoin: round; }

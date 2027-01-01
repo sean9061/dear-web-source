@@ -157,6 +157,11 @@ export function Shutter({ onClick, over = false }: { onClick: () => void; over?:
   );
 }
 
+/** In AR, where the shutter will be: puts the greeting on the ring. Pale until there is a ring; a tap then says what is missing. */
+export const PlaceButton = ({ ready, onClick }: { ready: boolean; onClick: () => void }) => (
+  <button onClick={onClick} aria-disabled={!ready} className={`r-btn r-main mx-auto h-16 w-full max-w-[230px] !rounded-full !text-xl transition-opacity duration-300 [--hi:transparent] [--lo:rgb(0_0_0/.35)] ${ready ? 'r-call' : 'opacity-50'}`}>ここに置く</button>
+);
+
 export const ErrorText = ({ children }: { children?: ReactNode }) => (children ? <p role="alert" className="text-[15px] font-bold text-primary">{children}</p> : null);
 
 /** One of several, each with an icon or a picture; the chosen one is pressed in. */

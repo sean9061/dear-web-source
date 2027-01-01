@@ -410,7 +410,14 @@ export class ArSession {
   private scaleAt(p: THREE.Vector3) { return this.camera.position.distanceTo(p) / 1.5; }
 
   // ---------- placing (R-05)
-  private placeAt(clientX: number, clientY: number) {
+  /** The button: put it on the ring. */
+  placeOnRing() {
+    if (this.holder.visible || !this.renderer) return;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    if (!(this.aim && this.placeAt(r.left + r.width / 2, r.top + r.height * AIM_Y, 'button'))) this.cb.onPlaceFailed?.(this.floor.found);
+  }
+
+  private placeAt(clientX: number, clientY: number, by?: 'button') {
     if (!this.tracking) return false;
     const rect = this.renderer.domElement.getBoundingClientRect();
     const x = ((clientX - rect.left) / rect.width) * this.W, y = ((clientY - rect.top) / rect.height) * this.H;
@@ -431,7 +438,7 @@ export class ArSession {
     this.places++;
     this.built.replay();
     this.setPhase('placed');
-    this.cb.onPlaced?.({ how: onRing ? 'ring' : 'tap', count: this.places });
+    this.cb.onPlaced?.({ how: by ?? (onRing ? 'ring' : 'tap'), count: this.places });
     return true;
   }
 

@@ -7,12 +7,15 @@ import { device } from './env';
 type Name = (typeof EVENT_NAMES)[number];
 type Props = Record<string, string | number | boolean | null>;
 const KEY = 'webar.device', OFF = 'webar.nocount';
+let device_ = '';
+/** On iPhones what is stored right after a link was opened can be gone seconds later, and one person was counted as two: the page keeps
+ *  the id itself and stores it again. */
 function deviceId(): string {
   try {
-    let id = localStorage.getItem(KEY);
-    if (!id) { id = crypto.randomUUID(); localStorage.setItem(KEY, id); }
-    return id;
-  } catch { return 'nostorage-' + Math.random().toString(36).slice(2, 12); }
+    device_ ||= localStorage.getItem(KEY) || crypto.randomUUID();
+    if (localStorage.getItem(KEY) !== device_) localStorage.setItem(KEY, device_);
+  } catch { device_ ||= 'nostorage-' + Math.random().toString(36).slice(2, 12); }
+  return device_;
 }
 
 /** the message this visitor came from (?from=), kept until they send their own: the circulation rate */

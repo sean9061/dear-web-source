@@ -5,10 +5,13 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { called, sender } from '@shared/lettering';
 import type { MessageView } from '@shared/message';
 import { presetById } from '@shared/presets';
+import { startItems } from '@shared/designs';
+import { isWords } from '@shared/items';
 import { fetchMessage, type FetchResult } from '@/lib/api';
 import { loadAr, openCamera, type Camera } from '@/lib/camera';
-import { device } from '@/lib/env';
+import { device, externalBrowserUrl } from '@/lib/env';
 import { track as send, trackLanding } from '@/lib/track';
+import { CameraDemo } from './PhoneInHand';
 import Stage, { type StageHandle } from './Stage';
 import { EditButton } from './ui';
 import { WALLS, wallOf } from './walls';
@@ -41,7 +44,7 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
   const track: typeof send = (name, t, props) => { if (!onLeave) send(name, t, props); };
   const m = message && { ...message, token };
   const [step, setStep] = useState<Step>('envelope');
-  const [cameraNote, setCameraNote] = useState('');
+  const [cameraNote, setCameraNote] = useState(''), [denied, setDenied] = useState(false);
   const arStream = useRef<Camera | null>(null);
   // the camera stream belongs to this page until an AR session takes it; stop it when leaving
   useEffect(() => () => arStream.current?.stream.getTracks().forEach((t) => t.stop()), []);
@@ -81,6 +84,7 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
     try {
       const camera = await openCamera();
       if (mine !== wanted.current) { camera.stream.getTracks().forEach((t) => t.stop()); return; }
+      setDenied(false);
       track('camera_allow', token, { sensor: camera.useSensor });
       track('ar_level', token, { level: 'slam' });
       arStream.current = camera;
@@ -89,6 +93,7 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
       if (mine !== wanted.current) return;
       track('camera_deny', token, { error: e instanceof Error ? e.name : String(e) });
       track('ar_level', token, { level: '3d' });
+      setDenied(e instanceof Error && e.name === 'NotAllowedError');
       setCameraNote(device.inApp ? 'カメラを使えませんでした。Safari や Chrome で開くと、部屋に飾れることがあります。' : 'カメラを使えなかったので、画面の中で表示しています。');
       setStep('3d');
     } finally { setOpening(false); }
@@ -97,12 +102,17 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
   const wall = m ? wallOf(m.presetId) : WALLS.plain;
   const empty = <div className="fixed inset-0" style={{ background: wall }} />;
   if (m && step === 'ar' && arStream.current) return <Suspense fallback={empty}><ArStage m={m} stream={arStream.current.stream} useSensor={arStream.current.useSensor} onFallback={(note) => { stopCamera(); setCameraNote(note); setStep('3d'); }} onLeave={onLeave} /></Suspense>;
-  if (m && step === '3d') return <Suspense fallback={empty}><View3DStage m={m} note={cameraNote} onCamera={() => setStep('explain')} onLeave={onLeave} /></Suspense>;
+  if (m && step === '3d') return <Suspense fallback={empty}><View3DStage m={m} note={cameraNote} opening={opening} onCamera={() => (denied ? setStep('explain') : startCamera())} onLeave={onLeave} /></Suspense>;
 
+  const ext = denied ? externalBrowserUrl() : null;
+  const kinds = m ? [...new Set([...(m.items ?? startItems(m.presetId))].sort((a, b) => Math.abs(a.x) - Math.abs(b.x)).map((i) => i.k).filter((k) => !isWords(k) && k !== 'photo'))].slice(0, 3) : [];
   return (
     <main className={`fixed inset-0 flex flex-col overflow-hidden ${step === 'envelope' && m ? 'touch-none select-none' : ''}`} {...(m && step === 'envelope' ? swipe : {})}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <Stage ref={stage} className="min-h-0 flex-1" wall={wall} lines={failed ? ['あれ？'] : []}
         envelope={m ? { to: called(m.recipientName, m.lettering), from: m.senderName, open: step !== 'envelope', tied: presetById(m.presetId)?.scene === 'newyear' } : undefined} />
+      {m && step === 'explain' && <CameraDemo kinds={kinds} wall={wall} />}
+      </div>
       {onLeave && <EditButton label="もどる" onClick={onLeave} className="r-float absolute left-3 top-[calc(env(safe-area-inset-top)+10px)]" />}
       <div key={step} className="r-appear mx-auto flex min-h-[248px] w-full max-w-md shrink-0 flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+24px)]">
         {m && step === 'envelope' && <>
@@ -113,10 +123,14 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
           </button>
         </>}
         {m && step === 'explain' && <>
-          <h1 className="r-h">あなたの部屋に出してみよう</h1>
-          <p className="mt-1">カメラで机などの平らな所を映します。<br />映像はどこにも送りません。</p>
-          <p className="mt-1 text-sm text-sub">まわりに気をつけて、立ち止まって見てください。</p>
-          <button className="r-btn r-main mt-auto w-full" onClick={startCamera} disabled={opening}>{opening ? 'カメラを準備しています…' : 'カメラをつかう'}</button>
+          <h1 className="r-h mt-3">あなたの机に出してみよう</h1>
+          {denied ? <p className="mt-1">カメラの使用が許可されていません。{ext ? 'ブラウザで開くと、使えることがあります。' : <>ページを開き直して、確認が出たら「許可」を選んでください。<span className="text-sm text-sub">出ないときは、ブラウザの設定で許可できます。</span></>}</p> : <>
+            <p className="mt-1">カメラで机を映すと、お祝いが机の上に現れます。</p>
+            <p className="mb-3 mt-1 text-sm text-sub">確認が出たら「許可」を選んでください。映像はどこにも送りません。まわりに気をつけて、立ち止まって見てください。</p>
+          </>}
+          {ext ? <a href={ext} onClick={() => track('external_browser_click', token)} className="r-btn r-main mt-auto w-full">ブラウザで開く</a>
+            : denied ? <button className="r-btn r-main mt-auto w-full" onClick={() => location.reload()}>ページを開き直す</button>
+            : <button className="r-btn r-main mt-auto w-full" onClick={startCamera} disabled={opening}>{opening ? 'カメラを準備しています…' : '机の上に出してみる'}</button>}
           <button className="r-text mt-1 w-full" onClick={() => { wanted.current++; setCameraNote(''); track('ar_level', token, { level: '3d', chosen: true }); setStep('3d'); }}>カメラなしで見る</button>
         </>}
         {!m && !failed && <p className="r-late m-auto text-sub">お祝いを読み込んでいます…</p>}
