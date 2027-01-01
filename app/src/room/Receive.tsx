@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { called, sender } from '@shared/lettering';
 import type { MessageView } from '@shared/message';
+import { presetById } from '@shared/presets';
 import { fetchMessage, type FetchResult } from '@/lib/api';
 import { loadAr, openCamera, type Camera } from '@/lib/camera';
 import { device } from '@/lib/env';
@@ -101,7 +102,7 @@ export function Opening({ m: message, failed = null, token: of, onLeave }: { m: 
   return (
     <main className={`fixed inset-0 flex flex-col overflow-hidden ${step === 'envelope' && m ? 'touch-none select-none' : ''}`} {...(m && step === 'envelope' ? swipe : {})}>
       <Stage ref={stage} className="min-h-0 flex-1" wall={wall} lines={failed ? ['あれ？'] : []}
-        envelope={m ? { to: called(m.recipientName, m.lettering), from: m.senderName, open: step !== 'envelope' } : undefined} />
+        envelope={m ? { to: called(m.recipientName, m.lettering), from: m.senderName, open: step !== 'envelope', tied: presetById(m.presetId)?.scene === 'newyear' } : undefined} />
       {onLeave && <EditButton label="もどる" onClick={onLeave} className="r-float absolute left-3 top-[calc(env(safe-area-inset-top)+10px)]" />}
       <div key={step} className="r-appear mx-auto flex min-h-[248px] w-full max-w-md shrink-0 flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+24px)]">
         {m && step === 'envelope' && <>

@@ -27,7 +27,8 @@ export interface StageProps {
   lines: string[];
   /** `greeting`: our own words (LINE Seed). `name`: what a sender typed (the same letters as in AR). */
   font?: 'greeting' | 'name';
-  envelope?: { to: string; from: string; open: boolean };
+  /** `tied`: with the cords of New Year */
+  envelope?: { to: string; from: string; open: boolean; tied?: boolean };
   ref?: Ref<StageHandle>;
   className?: string;
   children?: React.ReactNode;
@@ -50,8 +51,8 @@ export default function Stage({ wall, lines, font = 'greeting', envelope, ref, c
   }, []);
   const text = lines.join('\n');
   useEffect(() => { api.current?.setWords(text ? text.split('\n') : [], font); }, [text, font]);
-  const { to, from, open } = envelope ?? {};
-  useEffect(() => { api.current?.setEnvelope(to === undefined ? null : { to, from: from ?? '' }); }, [to, from]);
+  const { to, from, open, tied } = envelope ?? {};
+  useEffect(() => { api.current?.setEnvelope(to === undefined ? null : { to, from: from ?? '', tied }); }, [to, from, tied]);
   useEffect(() => { api.current?.pull(open ? 1 : 0, true); }, [open]);
 
   return (
@@ -182,9 +183,9 @@ function createStage(el: HTMLElement) {
 
   return {
     setWords(...w: typeof words) { words = w; build(true); },
-    setEnvelope(e: { to: string; from: string } | null) {
+    setEnvelope(e: { to: string; from: string; tied?: boolean } | null) {
       if (env) { scene.remove(env.root); env.dispose(); env = null; }
-      if (e) { env = makeEnvelope(e.to, e.from, wake); scene.add(env.root); }
+      if (e) { env = makeEnvelope(e.to, e.from, wake, e.tied); scene.add(env.root); }
       wake();
     },
     pull(k: number, glide = false) { pullTo = k; if (!glide) pulled = k; wake(); },

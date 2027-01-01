@@ -1,5 +1,6 @@
 // The envelope on the recipient's first screen. It floats; pulling it up (0–1) lifts the flap and draws the letter out.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawWord, whenMark } from '@/lib/brand';
 import { MARK_TILE, WORD } from '@/lib/logo';
 
@@ -35,8 +36,54 @@ function letterFace(to: string, from: string) {
   return t;
 }
 
-/** `redraw`: the logo has arrived */
-export function makeEnvelope(to: string, from: string, redraw = () => {}) {
+/** 水引 (New Year): five cords around the envelope, tied in a bow under the seal. The bow has its middle at 0, each half of the band its outer end. */
+const CORDS = ['#d8321f', '#d8321f', '#e8b33c', '#fff6e4', '#d8321f'], CORD = 0.0165, KNOT = 0.78, END = W / 2 + 0.015;
+function makeCord() {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
+  const tube = (points: THREE.Vector3[], color: string, steps: number) => {
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), steps, CORD, 8), c = new THREE.Color(color), n = g.attributes.position.count;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
+    return g;
+  };
+  const bow: THREE.BufferGeometry[] = [], band: Record<number, THREE.BufferGeometry[]> = { [-1]: [], 1: [] };
+  CORDS.forEach((color, i) => {
+    const d = (i - 2) * CORD * 2.02, R = 1 + (2 - i) * 0.115;
+    for (const s of [-1, 1]) {
+      band[s].push(tube([new THREE.Vector3(0, d, 0), new THREE.Vector3(-s * END, d, 0)], color, 1));
+      bow.push(tube(Array.from({ length: 25 }, (_, k) => { // a loop, like a drop lying on its side
+        const a = (k / 24) * Math.PI * 2, q = 0.5 - 0.5 * Math.cos(a);
+        return new THREE.Vector3(s * (0.12 + 0.64 * q * R), 0.1 * q + 0.235 * R * Math.sin(a) * q ** 0.6, 0.155 + 0.05 * Math.sin(a / 2));
+      }), color, 56));
+      bow.push(tube([[0.12, -0.1, 0.15], [0.42, -0.2, 0.17], [0.68, -0.4, 0.15], [0.9, -0.5, 0.14]].map(([x, y, z]) => new THREE.Vector3(s * (x + 0.55 * d), y + 0.83 * d, z)), color, 20));
+    }
+  });
+  const root = new THREE.Group();
+  root.position.y = KNOT;
+  const add = (parts: THREE.BufferGeometry[], x: number, z: number) => {
+    const o = new THREE.Mesh(mergeGeometries(parts), mat);
+    for (const p of parts) p.dispose();
+    o.castShadow = o.receiveShadow = true; o.position.set(x, 0, z); root.add(o);
+    return o;
+  };
+  const knot = add(bow, 0, 0), halves = [-1, 1].map((s) => add(band[s], s * END, 0.125));
+  return {
+    root, mat,
+    /** 0 = tied, 1 = gone: the bow is drawn into the knot, the band runs off to both sides */
+    loosen(u: number) { root.visible = u < 1; knot.scale.setScalar(Math.max(0.001, 1 - u)); for (const h of halves) h.scale.x = Math.max(0.001, 1 - u); },
+  };
+}
+
+/** The button of the logo without the light around it: that light is made for paper, over cords it is a fog. */
+function buttonOnly(mark: HTMLImageElement) {
+  const c = document.createElement('canvas'), n = mark.naturalWidth, side = n * MARK_TILE; c.width = c.height = 512;
+  const g = c.getContext('2d')!;
+  g.beginPath(); g.roundRect(3, 3, 506, 506, 131); g.clip();
+  g.drawImage(mark, (n - side) / 2, (n - side) / 2, side, side, 0, 0, 512, 512);
+  return c;
+}
+
+/** `redraw`: the logo has arrived. `tied`: with the cords of New Year */
+export function makeEnvelope(to: string, from: string, redraw = () => {}, tied = false) {
   const mat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.72, side: THREE.DoubleSide });
   const paper = mat(PAPER), inside = mat(INSIDE), flapMat = mat(FLAP), white = mat('#ffffff');
   const face = letterFace(to, from);
@@ -64,10 +111,12 @@ export function makeEnvelope(to: string, from: string, redraw = () => {}) {
     o.position.z = z; parent.add(o);
     return o;
   };
-  const mark = new THREE.Texture(), seal = flat(flap, SEAL / MARK_TILE, SEAL / MARK_TILE, mark, 0.06);
+  const cord = tied ? makeCord() : null; if (cord) root.add(cord.root);
+  const sealSize = cord ? SEAL : SEAL / MARK_TILE, sealZ = cord ? 0.09 : 0.06;
+  const mark = new THREE.Texture(), seal = flat(flap, sealSize, sealSize, mark, sealZ);
   seal.position.y = -0.72;
   seal.visible = false;
-  whenMark((image) => { mark.image = image; mark.needsUpdate = true; redraw(); });
+  whenMark((image) => { mark.image = cord ? buttonOnly(image) : image; mark.needsUpdate = true; redraw(); });
   const c = document.createElement('canvas'); c.width = 512; c.height = Math.ceil((512 / WORD.box[2]) * WORD.box[3]);
   drawWord(c.getContext('2d')!, 0, c.height, c.height);
   const word = flat(root, 0.62, (0.62 * c.height) / c.width, new THREE.CanvasTexture(c), 0.106);
@@ -78,7 +127,8 @@ export function makeEnvelope(to: string, from: string, redraw = () => {}) {
     root,
     /** k: how far it is pulled open. t: seconds, for the floating; null = hold still */
     pose(k: number, t: number | null, size: number) {
-      const open = part(k, 0, 0.42), out = part(k, 0.3, 1);
+      const open = cord ? part(k, 0.13, 0.48) : part(k, 0, 0.42), out = part(k, cord ? 0.36 : 0.3, 1); // the cords come off first
+      cord?.loosen(part(k, 0, 0.2));
       const calm = 1 - 0.6 * out, bob = t === null ? 0 : Math.sin(t * 1.7) * 0.07 * calm;
       root.scale.setScalar(size);
       root.position.set(0, 0.6 - 0.62 * out + bob, -0.1);
@@ -89,6 +139,6 @@ export function makeEnvelope(to: string, from: string, redraw = () => {}) {
       letter.position.set(0, 0.08 + H * 0.86 * out, 0.2 * part(k, 0.75, 1));
       letter.rotation.x = -0.07 * out;
     },
-    dispose() { root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); for (const m of [paper, inside, flapMat, white, faceMat, seal.material, word.material]) m.dispose(); for (const t of [face, mark, word.material.map]) t?.dispose(); },
+    dispose() { root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); for (const m of [paper, inside, flapMat, white, faceMat, seal.material, word.material, ...(cord ? [cord.mat] : [])]) m.dispose(); for (const t of [face, mark, word.material.map]) t?.dispose(); },
   };
 }
